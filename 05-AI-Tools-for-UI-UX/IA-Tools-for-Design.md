@@ -112,3 +112,15 @@ Armazene todos os prompts utilizados em um repositório [System instructions](/0
 
 - Input: [Prompt](/01-Projeto/Prompts/6-Generate-Documentation/generate-readme.md)
 - Output: [Readme](/01-Projeto/README.md)
+
+# Projeto - 2
+
+Desenvolvimento AI First (Frontend)
+
+## SETUP ANGULAR E MCP
+
+- Executar no terminal:
+
+```bash
+npx @angular/cli new my-app --style css --routing true
+```
