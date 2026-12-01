@@ -10,15 +10,15 @@ export function formatTrace(trace: readonly TraceEvent[]): string {
       const number = String(index + 1).padStart(2, "0");
       switch (event.type) {
         case "route":
-          return `[${number}] ROUTE ${event.route}: ${event.reason}${event.override ? " [override]" : ""}`;
+        return `[${number}] ROUTE [${event.node}] ${event.route}: ${event.reason}${event.override ? " [override]" : ""}`;
         case "action":
-          return `[${number}] ACTION ${event.tool}(${formatValue(event.args)})`;
+        return `[${number}] ACTION [${event.node}] ${event.tool}(${formatValue(event.args)})`;
         case "observation":
-          return `[${number}] OBSERVATION ${event.tool}: ${event.content}`;
+        return `[${number}] OBSERVATION [${event.node}] ${event.tool}: ${event.content}`;
         case "summarize":
-          return `[${number}] SUMMARIZE messages=${event.messagesSummarized} estimatedTokens=${event.estimatedTokens}`;
+        return `[${number}] SUMMARIZE [${event.node}] messages=${event.messagesSummarized} estimatedTokens=${event.estimatedTokens}`;
         default:
-          return `[${number}] ${event.type.toUpperCase()}: ${event.content}`;
+        return `[${number}] ${event.type.toUpperCase()} [${event.node}]: ${event.content}`;
       }
     })
     .join("\n");

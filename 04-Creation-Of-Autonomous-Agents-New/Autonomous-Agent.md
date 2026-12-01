@@ -2571,7 +2571,26 @@ async function routerNode(state: typeof GraphState.State) {
 #### Outputs:
 
 ```md
+**Criados:**
 
+- 2-Ops-Pilot/src/agents/production-graph.test.ts
+- 2-Ops-Pilot/src/agents/production-graph.ts
+
+**Modificados:**
+
+- 2-Ops-Pilot/specs/013-unified-graph/tasks.md
+- 2-Ops-Pilot/src/agents/index.ts
+- 2-Ops-Pilot/src/agents/plan-and-execute.ts
+- 2-Ops-Pilot/src/agents/reflection.test.ts
+- 2-Ops-Pilot/src/agents/trace.test.ts
+- 2-Ops-Pilot/src/agents/trace.ts
+- 2-Ops-Pilot/src/agents/types.ts
+- 2-Ops-Pilot/src/arena.test.ts
+- 2-Ops-Pilot/src/bench.test.ts
+- 2-Ops-Pilot/src/http/server.test.ts
+- 2-Ops-Pilot/src/http/server.ts
+- 2-Ops-Pilot/src/services/chat-service.test.ts
+- 2-Ops-Pilot/src/services/chat-service.ts
 ```
 
 ## Resiliência do modelo:

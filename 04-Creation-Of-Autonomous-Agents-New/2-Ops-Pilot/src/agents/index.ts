@@ -31,3 +31,16 @@ export function createAgentRegistry(
 }
 
 export const agentRegistry = createAgentRegistry();
+
+export {
+  createProductionGraph,
+  ProductionGraphInputSchema,
+  ROUTER_SYSTEM_PROMPT,
+} from "./production-graph.js";
+export type {
+  ProductionGraph,
+  ProductionGraphDependencies,
+  ProductionGraphInput,
+  ProductionGraphRoute,
+  RouteClassifier,
+} from "./production-graph.js";

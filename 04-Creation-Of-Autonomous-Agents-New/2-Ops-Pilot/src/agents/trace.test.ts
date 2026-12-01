@@ -6,35 +6,37 @@ import { TraceEventSchema } from "./types.js";
 test("trace formatter renders typed events in deterministic order", () => {
   assert.equal(
     formatTrace([
-      { type: "thought", content: "Choose an alert lookup." },
-      { type: "plan", content: "Check active alerts" },
+      { node: "react", type: "thought", content: "Choose an alert lookup." },
+      { node: "plan-and-execute", type: "plan", content: "Check active alerts" },
       {
+        node: "react",
         type: "action",
         tool: "list_alerts",
         args: { status: "firing" },
       },
       {
+        node: "react",
         type: "observation",
         tool: "list_alerts",
         content: '[{"id":"alert-001"}]',
       },
-      { type: "critique", content: "The result includes one alert." },
-      { type: "answer", content: "One alert is firing." },
+      { node: "reflect", type: "critique", content: "The result includes one alert." },
+      { node: "react", type: "answer", content: "One alert is firing." },
     ]),
     [
-      "[01] THOUGHT: Choose an alert lookup.",
-      "[02] PLAN: Check active alerts",
-      '[03] ACTION list_alerts({"status":"firing"})',
-      '[04] OBSERVATION list_alerts: [{"id":"alert-001"}]',
-      "[05] CRITIQUE: The result includes one alert.",
-      "[06] ANSWER: One alert is firing.",
+      "[01] THOUGHT [react]: Choose an alert lookup.",
+      "[02] PLAN [plan-and-execute]: Check active alerts",
+      '[03] ACTION [react] list_alerts({"status":"firing"})',
+      '[04] OBSERVATION [react] list_alerts: [{"id":"alert-001"}]',
+      "[05] CRITIQUE [reflect]: The result includes one alert.",
+      "[06] ANSWER [react]: One alert is firing.",
     ].join("\n"),
   );
 });
 
 test("trace schema and formatter handle route events with node attribution", () => {
   const routeEvent = {
-    node: "roteador",
+    node: "router",
     type: "route",
     route: "react",
     reason: "Direct query for alerts.",
@@ -42,25 +44,26 @@ test("trace schema and formatter handle route events with node attribution", () 
   assert.deepEqual(TraceEventSchema.parse(routeEvent), routeEvent);
   assert.equal(
     formatTrace([routeEvent]),
-    "[01] ROUTE react: Direct query for alerts.",
+    "[01] ROUTE [router] react: Direct query for alerts.",
   );
 
   const overrideEvent = {
-    node: "roteador",
+    node: "router",
     type: "route",
-    route: "planExecute",
+    route: "plan-and-execute",
     reason: "Manual override.",
     override: true,
   } as const;
   assert.deepEqual(TraceEventSchema.parse(overrideEvent), overrideEvent);
   assert.equal(
     formatTrace([overrideEvent]),
-    "[01] ROUTE planExecute: Manual override. [override]",
+    "[01] ROUTE [router] plan-and-execute: Manual override. [override]",
   );
 });
 
 test("trace schema and formatter handle summary refresh events without summary content", () => {
   const event = {
+    node: "context",
     type: "summarize",
     messagesSummarized: 8,
     estimatedTokens: 148,
@@ -68,7 +71,7 @@ test("trace schema and formatter handle summary refresh events without summary c
   assert.deepEqual(TraceEventSchema.parse(event), event);
   assert.equal(
     formatTrace([event]),
-    "[01] SUMMARIZE messages=8 estimatedTokens=148",
+    "[01] SUMMARIZE [context] messages=8 estimatedTokens=148",
   );
   assert.throws(() =>
     TraceEventSchema.parse({
@@ -86,6 +89,19 @@ test("trace schema and formatter handle summary refresh events without summary c
     TraceEventSchema.parse({
       ...event,
       summary: "must not be exposed",
+    }),
+  );
+  assert.throws(() =>
+    TraceEventSchema.parse({
+      type: "answer",
+      content: "Missing node attribution.",
+    }),
+  );
+  assert.throws(() =>
+    TraceEventSchema.parse({
+      node: " ",
+      type: "answer",
+      content: "Invalid node attribution.",
     }),
   );
 });

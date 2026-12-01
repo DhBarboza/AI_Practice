@@ -65,6 +65,7 @@ test("benchmark verifies scenario results against each run's isolated store", as
               scenario.id === "C1"
                 ? [
                     {
+                      node: "plan-and-execute",
                       type: "action",
                       tool: "list_alerts",
                       args: { status: "firing" },

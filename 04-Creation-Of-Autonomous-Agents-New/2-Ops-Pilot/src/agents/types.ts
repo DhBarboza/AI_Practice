@@ -78,54 +78,55 @@ export const ReasoningInputSchema = z
   })
   .strict();
 
-export const routeSchema = z.object({
-  route: z.enum(["react", "planExecute", "plan-and-execute", "reflect"]),
-  reason: z.string().describe("uma frase justificando a escolha"),
-});
-export const RouteDecisionSchema = routeSchema;
-export type RouteDecision = z.infer<typeof routeSchema>;
-
-const ContentTraceEventSchema = z
+export const RouteDecisionSchema = z
   .object({
-    node: z.string().min(1).optional(),
+    route: z.enum(["react", "plan-and-execute", "reflect"]),
+    reason: z.string().trim().min(1),
+  })
+  .strict();
+export type RouteDecision = z.infer<typeof RouteDecisionSchema>;
+
+const BaseTraceEventSchema = z.object({
+  node: z.string().trim().min(1),
+});
+
+const ContentTraceEventSchema = BaseTraceEventSchema
+  .extend({
     type: z.enum(["thought", "plan", "critique", "answer"]),
     content: z.string(),
   })
   .strict();
 
-const ActionTraceEventSchema = z
-  .object({
-    node: z.string().min(1).optional(),
+const ActionTraceEventSchema = BaseTraceEventSchema
+  .extend({
     type: z.literal("action"),
     tool: z.string().min(1),
     args: z.record(z.string(), z.unknown()),
   })
   .strict();
 
-const ObservationTraceEventSchema = z
-  .object({
-    node: z.string().min(1).optional(),
+const ObservationTraceEventSchema = BaseTraceEventSchema
+  .extend({
     type: z.literal("observation"),
     tool: z.string().min(1),
     content: z.string(),
   })
   .strict();
 
-const SummarizeTraceEventSchema = z
-  .object({
-    node: z.string().min(1).optional(),
+const SummarizeTraceEventSchema = BaseTraceEventSchema
+  .extend({
     type: z.literal("summarize"),
     messagesSummarized: z.number().int().positive(),
     estimatedTokens: z.number().int().nonnegative(),
   })
   .strict();
 
-export const RouteTraceEventSchema = z
-  .object({
-    node: z.string().min(1).default("roteador"),
+export const RouteTraceEventSchema = BaseTraceEventSchema
+  .extend({
+    node: z.literal("router"),
     type: z.literal("route"),
-    route: z.string().min(1),
-    reason: z.string(),
+    route: z.enum(["react", "plan-and-execute", "reflect"]),
+    reason: z.string().trim().min(1),
     override: z.boolean().optional(),
   })
   .strict();

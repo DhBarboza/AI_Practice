@@ -12,8 +12,8 @@ function createResult(answer: string, observation: string): ReasoningResult {
   return {
     answer,
     trace: [
-      { type: "observation", tool: "list_alerts", content: observation },
-      { type: "answer", content: answer },
+      { node: "react", type: "observation", tool: "list_alerts", content: observation },
+      { node: "react", type: "answer", content: answer },
     ],
     metrics: {
       llmCalls: 2,
@@ -60,7 +60,7 @@ test("reflection returns an initially approved response after one critique", asy
   assert.equal(critiqueInputs[0]?.result.answer, "There is one firing alert.");
   assert.deepEqual(
     critiqueInputs[0]?.result.trace.filter((event) => event.type === "observation"),
-    [{ type: "observation", tool: "list_alerts", content: "One alert is firing." }],
+    [{ node: "react", type: "observation", tool: "list_alerts", content: "One alert is firing." }],
   );
   assert.equal(result.metrics.llmCalls, 3);
   assert.equal(result.trace.filter((event) => event.type === "critique").length, 1);

@@ -215,6 +215,7 @@ export function createChatService(
         summary = updatedSummary;
         pendingHistory = [];
         summarizeEvent = {
+          node: "context",
           type: "summarize",
           messagesSummarized: summaryInput.messages.length,
           estimatedTokens: estimateTokens(generated.summary),

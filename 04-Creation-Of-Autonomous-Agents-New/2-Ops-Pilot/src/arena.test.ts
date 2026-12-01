@@ -20,7 +20,7 @@ function createStrategy(
       await run(input);
       return {
         answer: `${name} answer`,
-        trace: [{ type: "answer", content: `${name} answer` }],
+        trace: [{ node: name, type: "answer", content: `${name} answer` }],
         metrics: { llmCalls: 1, latencyMs: 2, ...emptyContextMetrics() },
       };
     },

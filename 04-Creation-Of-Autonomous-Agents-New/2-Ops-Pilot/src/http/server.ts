@@ -4,9 +4,13 @@ import { resolve } from "node:path";
 import express from "express";
 import type { ErrorRequestHandler, Express } from "express";
 import { z } from "zod";
-import { createAgentRegistry } from "../agents/index.js";
+import {
+  createAgentRegistry,
+  createProductionGraph,
+} from "../agents/index.js";
 import { withReflection } from "../agents/reflection.js";
 import type { ReasoningStrategy } from "../agents/types.js";
+import type { RouteClassifier } from "../agents/production-graph.js";
 import { ConversationIdSchema } from "../store/conversation-store.js";
 import type { ConversationStore } from "../store/conversation-store.js";
 import { SqliteOpsStore } from "../store/sqlite-ops-store.js";
@@ -17,11 +21,7 @@ import type { MemoryStore } from "../memory/memory-store.js";
 import { createLearningReflector } from "../memory/learning-reflector.js";
 import type { LearningReflector } from "../memory/learning-reflector.js";
 import type { ConversationSummarizer } from "../services/conversation-summarizer.js";
-import {
-  composeReasoningStrategy,
-  createChatService,
-  UnknownConversationError,
-} from "../services/chat-service.js";
+import { UnknownConversationError } from "../services/chat-service.js";
 
 export const DEFAULT_CHAT_TIMEOUT_MS = 180_000;
 
@@ -34,6 +34,11 @@ const ChatRequestSchema = z
     conversationId: ConversationIdSchema.optional(),
   })
   .strict();
+const StrategyOverrideSchema = z.enum([
+  "react",
+  "plan-and-execute",
+  "reflect",
+]);
 
 export interface ChatServerOptions {
   conversationStore: ConversationStore;
@@ -44,6 +49,7 @@ export interface ChatServerOptions {
   learningReflector?: LearningReflector;
   onLearningError?: (category: string) => void;
   summarizer?: ConversationSummarizer;
+  routeClassifier?: RouteClassifier;
 }
 
 class RequestTimeoutError extends Error {
@@ -84,24 +90,32 @@ function isJsonParserError(error: unknown): boolean {
 export function createApp(options: ChatServerOptions): Express {
   const registry =
     options.registry ?? createAgentRegistry(undefined, options.memoryStore);
+  const strategyRegistry = new Map(registry);
+  const reactStrategy = strategyRegistry.get("react");
+  if (!strategyRegistry.has("reflect") && reactStrategy) {
+    strategyRegistry.set("reflect", (options.reflect ?? withReflection)(reactStrategy));
+  }
   const timeoutMs = options.timeoutMs ?? DEFAULT_CHAT_TIMEOUT_MS;
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
     throw new Error("timeoutMs must be a positive finite number.");
   }
   const reflect = options.reflect ?? withReflection;
-  const chatService = createChatService(
-    options.conversationStore,
-    options.memoryStore,
-    {
-      learningReflector:
-        options.learningReflector ??
-        createLearningReflector({ memoryStore: options.memoryStore }),
-      ...(options.onLearningError
-        ? { onLearningError: options.onLearningError }
-        : {}),
-      ...(options.summarizer ? { summarizer: options.summarizer } : {}),
-    },
-  );
+  const graph = createProductionGraph({
+    conversationStore: options.conversationStore,
+    memoryStore: options.memoryStore,
+    strategyRegistry,
+    reflect,
+    learningReflector:
+      options.learningReflector ??
+      createLearningReflector({ memoryStore: options.memoryStore }),
+    ...(options.onLearningError
+      ? { onLearningError: options.onLearningError }
+      : {}),
+    ...(options.summarizer ? { summarizer: options.summarizer } : {}),
+    ...(options.routeClassifier
+      ? { routeClassifier: options.routeClassifier }
+      : {}),
+  });
   const app = express();
 
   app.use(express.json());
@@ -115,25 +129,29 @@ export function createApp(options: ChatServerOptions): Express {
     const {
       message,
       userId,
-      strategy: strategyName = "react",
+      strategy: strategyName,
       reflect: shouldReflect = false,
       conversationId,
     } = parsedRequest.data;
-    const baseStrategy = registry.get(strategyName);
-    if (!baseStrategy) {
+    const strategyOverride =
+      strategyName === undefined
+        ? undefined
+        : StrategyOverrideSchema.safeParse(strategyName);
+    if (strategyOverride && !strategyOverride.success) {
       response.status(422).json({ error: "Unknown strategy" });
       return;
     }
 
-    const strategy = shouldReflect ? reflect(baseStrategy) : baseStrategy;
-
     try {
       const result = await runWithTimeout(
-        chatService.runChat({
+        graph.invoke({
           userId,
           message,
           conversationId,
-          strategy: composeReasoningStrategy(strategy),
+          ...(strategyOverride?.success
+            ? { strategyOverride: strategyOverride.data }
+            : {}),
+          reflectOverride: shouldReflect,
         }),
         timeoutMs,
       );

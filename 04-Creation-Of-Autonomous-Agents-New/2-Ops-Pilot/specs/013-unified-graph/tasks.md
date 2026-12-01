@@ -24,7 +24,7 @@ description: "Task list for unified production graph implementation"
 
 **Purpose**: Verify project dependencies and environment.
 
-- [ ] T001 Verify `@langchain/langgraph` dependency, TypeScript ESM configuration, and test runner in `package.json`.
+- [X] T001 Verify `@langchain/langgraph` dependency, TypeScript ESM configuration, and test runner in `package.json`.
 
 ---
 
@@ -34,9 +34,9 @@ description: "Task list for unified production graph implementation"
 
 **⚠️ CRITICAL**: Must complete before user story implementation can begin.
 
-- [ ] T002 [P] Extend `TraceEventSchema` variants with `node: z.string().trim().min(1)`, add `RouteTraceEventSchema` (`type: "route"`, `node: z.literal("router")`, `route: z.enum(["react", "plan-and-execute", "reflect"])`, `reason: z.string().trim().min(1)`, `override: z.boolean().optional()`), and define `RouteDecisionSchema` (`route: z.enum(["react", "plan-and-execute", "reflect"])`, `reason: z.string().trim().min(1)`) in `src/agents/types.ts`.
-- [ ] T003 [P] Update `formatTrace` to support the `"route"` event type and display the `node` attribute, updating existing trace test fixtures in `src/agents/trace.ts` and `src/agents/trace.test.ts`.
-- [ ] T004 Update trace conversion in `src/agents/helpers.ts` (`toTrace`), `src/agents/react.ts`, `src/agents/plan-and-execute.ts`, and `src/agents/reflection.ts` so that every emitted event (`thought`, `action`, `observation`, `critique`, `summarize`, `answer`) carries its corresponding `node: string` name (`"react"`, `"plan-and-execute"`, `"reflect"`, `"context"`).
+- [X] T002 [P] Extend `TraceEventSchema` variants with `node: z.string().trim().min(1)`, add `RouteTraceEventSchema` (`type: "route"`, `node: z.literal("router")`, `route: z.enum(["react", "plan-and-execute", "reflect"])`, `reason: z.string().trim().min(1)`, `override: z.boolean().optional()`), and define `RouteDecisionSchema` (`route: z.enum(["react", "plan-and-execute", "reflect"])`, `reason: z.string().trim().min(1)`) in `src/agents/types.ts`.
+- [X] T003 [P] Update `formatTrace` to support the `"route"` event type and display the `node` attribute, updating existing trace test fixtures in `src/agents/trace.ts` and `src/agents/trace.test.ts`.
+- [X] T004 Update trace conversion in `src/agents/helpers.ts` (`toTrace`), `src/agents/react.ts`, `src/agents/plan-and-execute.ts`, and `src/agents/reflection.ts` so that every emitted event (`thought`, `action`, `observation`, `critique`, `summarize`, `answer`) carries its corresponding `node: string` name (`"react"`, `"plan-and-execute"`, `"reflect"`, `"context"`).
 
 **Checkpoint**: Base schemas validate the `node` field and `"route"` events without runtime errors.
 
@@ -50,14 +50,14 @@ description: "Task list for unified production graph implementation"
 
 ### Tests for User Story 1
 
-- [ ] T005 [P] [US1] Add failing unit and integration tests for `createProductionGraph` in `src/agents/production-graph.test.ts`: test dynamic routing across known operational prompt archetypes, verifying that direct queries route to `"react"`, multi-step procedures route to `"plan-and-execute"`, and high-stakes verification routes to `"reflect"`, with a `"route"` trace event (`node: "router"`, `override: false`).
+- [X] T005 [P] [US1] Add failing unit and integration tests for `createProductionGraph` in `src/agents/production-graph.test.ts`: test dynamic routing across known operational prompt archetypes, verifying that direct queries route to `"react"`, multi-step procedures route to `"plan-and-execute"`, and high-stakes verification routes to `"reflect"`, with a `"route"` trace event (`node: "router"`, `override: false`).
 
 ### Implementation for User Story 1
 
-- [ ] T006 [US1] Implement `ProductionGraphAnnotation` and the `context` node in `src/agents/production-graph.ts`: integrate `buildContext` from `src/context/context-builder.ts`, handle conversation history retrieval, trigger summarization when pending messages reach `SUMMARY_REFRESH_THRESHOLD`, and recall memories from `MemoryStore`.
-- [ ] T007 [US1] Implement the `router` node in `src/agents/production-graph.ts`: use `createModel().withStructuredOutput(RouteDecisionSchema)` with the in-prompt decision table to classify requests into `route` (`"react"`, `"plan-and-execute"`, `"reflect"`) and `reason: string`, append `{ type: "route", node: "router", route, reason, override: false }` to the trace, and fall back safely to `"react"` on classifier error.
-- [ ] T008 [US1] Implement the three strategy nodes (`reactNode`, `planAndExecuteNode`, `reflectNode`) and the `responseNode` in `src/agents/production-graph.ts`: strategy nodes execute their respective logic with prepared context and tag trace events with their node name; `responseNode` persists the assistant turn to `ConversationStore`, triggers `learningReflector.learn` in the background, aggregates metrics, and transitions to `END`.
-- [ ] T009 [US1] Assemble and compile the full `StateGraph` in `src/agents/production-graph.ts` linking `START` -> `context` -> `router` -> conditional branch -> strategy nodes (`react`, `plan-and-execute`, `reflect`) -> `response` -> `END`, and verify all tests in `src/agents/production-graph.test.ts` pass.
+- [X] T006 [US1] Implement `ProductionGraphAnnotation` and the `context` node in `src/agents/production-graph.ts`: integrate `buildContext` from `src/context/context-builder.ts`, handle conversation history retrieval, trigger summarization when pending messages reach `SUMMARY_REFRESH_THRESHOLD`, and recall memories from `MemoryStore`.
+- [X] T007 [US1] Implement the `router` node in `src/agents/production-graph.ts`: use `createModel().withStructuredOutput(RouteDecisionSchema)` with the in-prompt decision table to classify requests into `route` (`"react"`, `"plan-and-execute"`, `"reflect"`) and `reason: string`, append `{ type: "route", node: "router", route, reason, override: false }` to the trace, and fall back safely to `"react"` on classifier error.
+- [X] T008 [US1] Implement the three strategy nodes (`reactNode`, `planAndExecuteNode`, `reflectNode`) and the `responseNode` in `src/agents/production-graph.ts`: strategy nodes execute their respective logic with prepared context and tag trace events with their node name; `responseNode` persists the assistant turn to `ConversationStore`, triggers `learningReflector.learn` in the background, aggregates metrics, and transitions to `END`.
+- [X] T009 [US1] Assemble and compile the full `StateGraph` in `src/agents/production-graph.ts` linking `START` -> `context` -> `router` -> conditional branch -> strategy nodes (`react`, `plan-and-execute`, `reflect`) -> `response` -> `END`, and verify all tests in `src/agents/production-graph.test.ts` pass.
 
 **Checkpoint**: At this point, User Story 1 is functional: queries are dynamically classified and executed through the unified graph with complete trace node attribution.
 
@@ -71,12 +71,12 @@ description: "Task list for unified production graph implementation"
 
 ### Tests for User Story 2
 
-- [ ] T010 [P] [US2] Add failing HTTP integration tests in `src/http/server.test.ts` verifying that `POST /chat` accepts requests omitting `strategy`, executes dynamic routing, and when `strategy` is explicitly provided, skips classifier LLM calls and marks `override: true` on the `"route"` trace event while rejecting unknown strategies with HTTP 422.
+- [X] T010 [P] [US2] Add failing HTTP integration tests in `src/http/server.test.ts` verifying that `POST /chat` accepts requests omitting `strategy`, executes dynamic routing, and when `strategy` is explicitly provided, skips classifier LLM calls and marks `override: true` on the `"route"` trace event while rejecting unknown strategies with HTTP 422.
 
 ### Implementation for User Story 2
 
-- [ ] T011 [US2] Update `ChatRequestSchema` in `src/http/server.ts` to make `strategy` optional without defaulting to `"react"` (`strategy: z.enum(["react", "plan-and-execute", "reflect"]).optional()`), preserving validation of unknown strategies.
-- [ ] T012 [US2] Connect `POST /chat` in `src/http/server.ts` to the unified production graph runner in `src/agents/production-graph.ts`, passing `strategyOverride` when provided and ensuring `routerNode` records `{ type: "route", node: "router", route: strategyOverride, reason: "Manual operator override requested via strategy parameter.", override: true }`.
+- [X] T011 [US2] Update `ChatRequestSchema` in `src/http/server.ts` to make `strategy` optional without defaulting to `"react"` (`strategy: z.enum(["react", "plan-and-execute", "reflect"]).optional()`), preserving validation of unknown strategies.
+- [X] T012 [US2] Connect `POST /chat` in `src/http/server.ts` to the unified production graph runner in `src/agents/production-graph.ts`, passing `strategyOverride` when provided and ensuring `routerNode` records `{ type: "route", node: "router", route: strategyOverride, reason: "Manual operator override requested via strategy parameter.", override: true }`.
 
 **Checkpoint**: User Stories 1 and 2 both work: `/chat` supports dynamic routing when `strategy` is omitted and explicit override when `strategy` is supplied.
 
@@ -90,11 +90,11 @@ description: "Task list for unified production graph implementation"
 
 ### Tests for User Story 3
 
-- [ ] T013 [P] [US3] Add comprehensive trace audit assertions in `src/agents/production-graph.test.ts` and `src/http/server.test.ts` verifying that 100% of trace events contain a non-empty `node` string, that `"route"` events contain non-empty `reason` and boolean `override`, and that no event has `node === undefined`.
+- [X] T013 [P] [US3] Add comprehensive trace audit assertions in `src/agents/production-graph.test.ts` and `src/http/server.test.ts` verifying that 100% of trace events contain a non-empty `node` string, that `"route"` events contain non-empty `reason` and boolean `override`, and that no event has `node === undefined`.
 
 ### Implementation for User Story 3
 
-- [ ] T014 [US3] Verify and enforce that reflection critique events in `src/agents/reflection.ts` carry `node: "reflect"` and summarization trace events in `src/agents/production-graph.ts` carry `node: "context"`.
+- [X] T014 [US3] Verify and enforce that reflection critique events in `src/agents/reflection.ts` carry `node: "reflect"` and summarization trace events in `src/agents/production-graph.ts` carry `node: "context"`.
 
 **Checkpoint**: Trace attribution is complete across all graph paths and auditable by external consumers.
 
@@ -104,9 +104,9 @@ description: "Task list for unified production graph implementation"
 
 **Purpose**: System integration, exports, and full validation.
 
-- [ ] T015 [P] Export `createProductionGraph` and production graph types from `src/agents/index.ts`.
-- [ ] T016 Validate the targeted scenarios described in `specs/013-unified-graph/quickstart.md`.
-- [ ] T017 Run `npm run typecheck` and `npm test` across the full codebase to ensure zero type errors and zero test regressions.
+- [X] T015 [P] Export `createProductionGraph` and production graph types from `src/agents/index.ts`.
+- [X] T016 Validate the targeted scenarios described in `specs/013-unified-graph/quickstart.md`.
+- [X] T017 Run `npm run typecheck` and `npm test` across the full codebase to ensure zero type errors and zero test regressions.
 
 ---
 

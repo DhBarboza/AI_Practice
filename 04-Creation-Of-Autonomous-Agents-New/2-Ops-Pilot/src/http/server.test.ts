@@ -27,7 +27,7 @@ function fakeStrategy(
   name: string,
   run: ReasoningStrategy["run"] = async () => ({
     answer: `${name} answer`,
-    trace: [{ type: "answer", content: `${name} answer` }],
+    trace: [{ node: name, type: "answer", content: `${name} answer` }],
     metrics: { llmCalls: 1, latencyMs: 2, ...emptyContextMetrics() },
   }),
 ): ReasoningStrategy {
@@ -57,6 +57,12 @@ async function withServer(
       learningReflector: options.learningReflector ?? {
         async learn() {},
       },
+      routeClassifier:
+        options.routeClassifier ??
+        (async () => ({
+          route: "react",
+          reason: "Deterministic test classification.",
+        })),
     }),
   );
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -144,7 +150,7 @@ test("POST /chat returns a successful summary event without exposing transcript 
     assert.ok(contextSources);
     return {
       answer: "The incident remains open.",
-      trace: [{ type: "answer", content: "The incident remains open." }],
+      trace: [{ node: "react", type: "answer", content: "The incident remains open." }],
       metrics: {
         llmCalls: 1,
         latencyMs: 2,
@@ -186,6 +192,7 @@ test("POST /chat returns a successful summary event without exposing transcript 
         metrics: { llmCalls: number; promptTokens: number | null };
       };
       assert.deepEqual(payload.trace[0], {
+        node: "context",
         type: "summarize",
         messagesSummarized: 8,
         estimatedTokens: estimateTokens(
@@ -193,10 +200,18 @@ test("POST /chat returns a successful summary event without exposing transcript 
         ),
       });
       assert.deepEqual(payload.trace[1], {
+        node: "router",
+        type: "route",
+        route: "react",
+        reason: "Deterministic test classification.",
+        override: false,
+      });
+      assert.deepEqual(payload.trace[2], {
+        node: "react",
         type: "answer",
         content: "The incident remains open.",
       });
-      assert.equal(payload.metrics.llmCalls, 2);
+      assert.equal(payload.metrics.llmCalls, 3);
       assert.equal(payload.metrics.promptTokens, 8);
       assert.equal(summaryCalls, 1);
       assert.match(strategyInput, /private-summary-marker/);
@@ -257,13 +272,14 @@ test("POST /chat fails explicitly when summary generation fails", async () => {
   );
 });
 
-test("POST /chat defaults to react and returns its result with conversation metadata", async () => {
+test("POST /chat dynamically routes and returns its result with conversation metadata", async () => {
   const inputs: string[] = [];
+  let classifierCalls = 0;
   const react = fakeStrategy("react", async (input) => {
     inputs.push(input.input);
     return {
       answer: "Firing alerts checked.",
-      trace: [{ type: "answer", content: "Firing alerts checked." }],
+      trace: [{ node: "react", type: "answer", content: "Firing alerts checked." }],
       metrics: { llmCalls: 2, latencyMs: 5, ...emptyContextMetrics() },
     };
   });
@@ -305,7 +321,16 @@ test("POST /chat defaults to react and returns its result with conversation meta
     );
   });
 
-  await withServer({ registry: new Map([["react", react]]) }, async (baseUrl) => {
+  await withServer({
+    registry: new Map([["react", react]]),
+    routeClassifier: async () => {
+      classifierCalls += 1;
+      return {
+        route: "react",
+        reason: "Deterministic test classification.",
+      };
+    },
+  }, async (baseUrl) => {
     const response = await fetch(`${baseUrl}/chat`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -321,9 +346,22 @@ test("POST /chat defaults to react and returns its result with conversation meta
     };
     assert.deepEqual(result, {
       answer: "Firing alerts checked.",
-      trace: [{ type: "answer", content: "Firing alerts checked." }],
+      trace: [
+        {
+          node: "router",
+          type: "route",
+          route: "react",
+          reason: "Deterministic test classification.",
+          override: false,
+        },
+        {
+          node: "react",
+          type: "answer",
+          content: "Firing alerts checked.",
+        },
+      ],
       metrics: {
-        llmCalls: 2,
+        llmCalls: 3,
         latencyMs: 5,
         historyMessages: 0,
         ...emptyContextMetrics(),
@@ -333,6 +371,7 @@ test("POST /chat defaults to react and returns its result with conversation meta
     assert.match(result.conversationId, /^conv-/);
     assert.deepEqual(inputs, ["List alerts"]);
   });
+  assert.equal(classifierCalls, 1);
 });
 
 test("POST /chat returns actual usage separately from estimated source counts", async () => {
@@ -364,7 +403,7 @@ test("POST /chat returns actual usage separately from estimated source counts", 
     assert.equal(response.status, 200);
     const result = await response.json();
     assert.deepEqual(result.metrics, {
-      llmCalls: 1,
+      llmCalls: 2,
       latencyMs: 1,
       historyMessages: 0,
       promptTokens: 13,
@@ -452,7 +491,7 @@ test("POST /chat supports a strategy composed with an injected SQLite store", as
 test("POST /chat selects an explicit strategy and decorates it only when requested", async () => {
   let selectedCalls = 0;
   let decoratedCalls = 0;
-  const selected = fakeStrategy("selected", async () => {
+  const selected = fakeStrategy("react", async () => {
     selectedCalls += 1;
     return {
       answer: "Selected strategy response",
@@ -460,7 +499,7 @@ test("POST /chat selects an explicit strategy and decorates it only when request
       metrics: { llmCalls: 1, latencyMs: 1, ...emptyContextMetrics() },
     };
   });
-  const registry = new Map([["selected", selected]]);
+  const registry = new Map([["react", selected]]);
 
   await withServer(
     {
@@ -480,7 +519,7 @@ test("POST /chat selects an explicit strategy and decorates it only when request
         body: JSON.stringify({
           userId: "user-1",
           message: "Normal",
-          strategy: "selected",
+          strategy: "react",
         }),
       });
       assert.equal(normalResponse.status, 200);
@@ -492,7 +531,7 @@ test("POST /chat selects an explicit strategy and decorates it only when request
         body: JSON.stringify({
           userId: "user-1",
           message: "Reflect this",
-          strategy: "selected",
+          strategy: "react",
           reflect: true,
         }),
       });
@@ -501,6 +540,55 @@ test("POST /chat selects an explicit strategy and decorates it only when request
       assert.equal(selectedCalls, 2);
     },
   );
+});
+
+test("POST /chat records each explicit strategy as an override without classifying", async () => {
+  let classifierCalls = 0;
+  const registry = new Map(
+    ["react", "plan-and-execute", "reflect"].map((name) => [
+      name,
+      fakeStrategy(name),
+    ]),
+  );
+  await withServer(
+    {
+      registry,
+      routeClassifier: async () => {
+        classifierCalls += 1;
+        throw new Error("Classifier must not run for explicit strategies.");
+      },
+    },
+    async (baseUrl) => {
+      for (const strategy of ["react", "plan-and-execute", "reflect"]) {
+        const response = await fetch(`${baseUrl}/chat`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            userId: "user-1",
+            message: "Do the requested operation",
+            strategy,
+          }),
+        });
+        assert.equal(response.status, 200);
+        const payload = (await response.json()) as {
+          trace: Array<Record<string, unknown>>;
+        };
+        assert.deepEqual(payload.trace[0], {
+          node: "router",
+          type: "route",
+          route: strategy,
+          reason: "Manual operator override requested via strategy parameter.",
+          override: true,
+        });
+        assert.ok(
+          payload.trace.every(
+            (event) => typeof event.node === "string" && event.node.length > 0,
+          ),
+        );
+      }
+    },
+  );
+  assert.equal(classifierCalls, 0);
 });
 
 test("POST /chat returns 400 issues for invalid and malformed bodies", async () => {

@@ -139,7 +139,7 @@ function measuredStrategy(
       captureContext?.(contextSources.conversationHistory);
       return {
         answer: "Answer",
-        trace: [{ type: "answer", content: "Answer" }],
+        trace: [{ node: "react", type: "answer", content: "Answer" }],
         metrics: {
           llmCalls: 1,
           latencyMs: 1,
@@ -530,6 +530,7 @@ test("chat service refreshes only at the threshold, merges, persists, reuses, an
     /Payments latency began at 10:00/,
   );
   assert.deepEqual(refreshed.trace[0], {
+    node: "context",
     type: "summarize",
     messagesSummarized: 9,
     estimatedTokens: estimateTokens(
