@@ -124,3 +124,7 @@ Desenvolvimento AI First (Frontend)
 ```bash
 npx @angular/cli new my-app --style css --routing true
 ```
+
+### Prompt:
+
+Criar um layout base em Angular 21 com menu lateral e a rota `/pix`, contendo o componente standalone `PixTransferComponent` com um formulário de transferência (Chave Pix, Valor, Data de Agendamento e botão Confirmar) gerenciado por Signals, usando apenas HTML puro, sem classes CSS ou estilos inline: [Prompt](/02-Projeto/prompt/1-angular21-layout-pix-form.md)
