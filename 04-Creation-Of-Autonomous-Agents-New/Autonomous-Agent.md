@@ -2622,13 +2622,24 @@ async function routerNode(state: typeof GraphState.State) {
 #### Input:
 
 ```md
-/speckit.plan 014
+/speckit.plan 014-model-resilience
 ```
 
 #### Outputs:
 
 ```md
+**Criado:**
 
+- 2-Ops-Pilot/specs/014-model-resilience/contracts/chat.md
+- 2-Ops-Pilot/specs/014-model-resilience/data-model.md
+- 2-Ops-Pilot/specs/014-model-resilience/plan.md
+- 2-Ops-Pilot/specs/014-model-resilience/quickstart.md
+- 2-Ops-Pilot/specs/014-model-resilience/research.md
+
+**Modificado:**
+
+- 2-Ops-Pilot/specs/014-model-resilience/checklists/requirements.md
+- 2-Ops-Pilot/specs/014-model-resilience/spec.md
 ```
 
 ### 3. Prompt - Task:
@@ -2636,13 +2647,15 @@ async function routerNode(state: typeof GraphState.State) {
 #### Input:
 
 ```md
-/speckit.tasks 014
+/speckit.tasks 014-model-resilience
 ```
 
 #### Outputs:
 
 ```md
+**Criado:**
 
+- 2-Ops-Pilot/specs/014-model-resilience/tasks.md
 ```
 
 ### 4. Prompt - Implement:
@@ -2650,7 +2663,7 @@ async function routerNode(state: typeof GraphState.State) {
 #### Input:
 
 ````md
-/speckit.implement 014
+/speckit.implement 014-model-resilience
 
 ```ts
 export function createModel() {

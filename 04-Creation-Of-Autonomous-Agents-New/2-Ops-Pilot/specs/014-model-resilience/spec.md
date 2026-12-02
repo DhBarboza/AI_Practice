@@ -72,7 +72,7 @@ An operator investigating a response can determine whether a reserve model was u
 - **FR-001**: The system MUST support a primary model identifier and an optional reserve model identifier through environment configuration. The existing primary configuration MUST remain valid for deployments that have not configured a reserve model.
 - **FR-002**: The system MUST apply a finite retry policy to transient primary-model failures before attempting the reserve model.
 - **FR-003**: The system MUST attempt the configured reserve model after the primary exhausts its permitted retries, and MUST return the successful model-generated result if the reserve succeeds.
-- **FR-004**: Every reserve-model activation MUST add a `"fallback"` event to the request trace. The event MUST identify the originating graph node and the primary-to-reserve model transition without including credentials or raw provider error content.
+- **FR-004**: Every reserve-model activation in the user-facing response path MUST add a `"fallback"` event to the request trace. The event MUST identify the originating graph node and the primary-to-reserve model transition without including credentials or raw provider error content.
 - **FR-005**: A successful chat response MUST include `metrics.modelUsed`, identifying the configured model that generated the final answer.
 - **FR-006**: If all configured models fail for a model-backed request, the HTTP endpoint MUST return status 503 with a stable, sanitized error response. It MUST NOT return a success-shaped answer or claim that a model was used.
 - **FR-007**: Model configuration, retry, and failover failures MUST NOT expose API keys, raw provider response bodies, or secret environment values in traces or HTTP responses.
@@ -97,9 +97,10 @@ An operator investigating a response can determine whether a reserve model was u
 
 ## Assumptions
 
-- The existing primary model identifier remains `OPENROUTER_MODEL`; the optional reserve identifier is named `OPENROUTER_FALLBACK_MODEL` and uses the existing `OPENROUTER_API_KEY`.
+- The existing primary model identifier remains `OPENROUTER_MODEL`; the optional reserve identifier uses the existing `.env.example` name `OPENROUTER_MODEL_FALLBACK` and the existing `OPENROUTER_API_KEY`.
 - Retries are bounded and apply to transient primary-provider failures; the exact count and backoff policy are implementation decisions for planning.
 - The reserve is attempted only after primary retries are exhausted and is not itself retried in this feature.
 - `metrics.modelUsed` is the model identifier that generated the final answer, while the trace records every reserve activation that occurred during the request.
+- The detached learning-reflector call remains asynchronous and non-fatal; its fallback diagnostics are handled out-of-band and are not added to the already assembled chat response trace or metrics.
 - If all model attempts fail, a normal `ChatResponse` and its metrics are not fabricated; the endpoint returns a sanitized 503 response.
 - Existing conversation persistence behavior is otherwise unchanged, including the handling of the user turn when model execution fails.

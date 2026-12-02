@@ -32,4 +32,5 @@
 ## Notes
 
 - The user explicitly requested environment-based model configuration, primary retries, a reserve model, fallback trace events, `metrics.modelUsed`, and HTTP 503 when all models fail.
-- `OPENROUTER_FALLBACK_MODEL` is an explicit assumption because the user did not specify the reserve-model environment variable name.
+- `OPENROUTER_MODEL_FALLBACK` reuses the existing `.env.example` key because the user did not specify a new reserve-model environment variable name.
+- The user confirmed that detached learning remains asynchronous and non-fatal, with fallback diagnostics handled out-of-band from the chat response.
