@@ -1,8 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import express from "express";
-import type { ErrorRequestHandler, Express } from "express";
+import type { ErrorRequestHandler, Express, Response } from "express";
 import { z } from "zod";
 import { ModelUnavailableError } from "../agents/model.js";
 import {
@@ -10,17 +11,27 @@ import {
   createProductionGraph,
 } from "../agents/index.js";
 import { withReflection } from "../agents/reflection.js";
-import type { FallbackTraceEvent, ReasoningStrategy } from "../agents/types.js";
+import type {
+  FallbackTraceEvent,
+  ReasoningStrategy,
+  TraceEvent,
+} from "../agents/types.js";
 import type { RouteClassifier } from "../agents/production-graph.js";
+import { createLogger } from "../obs/logger.js";
+import type { EventLogger } from "../obs/logger.js";
+import { redactTraceEvent } from "../obs/trace-redaction.js";
 import { ConversationIdSchema } from "../store/conversation-store.js";
 import type { ConversationStore } from "../store/conversation-store.js";
+import type { RequestCompletion, RequestStore } from "../store/request-store.js";
 import { SqliteOpsStore } from "../store/sqlite-ops-store.js";
 import { SqliteConversationStore } from "../store/sqlite-conversation-store.js";
 import { SqliteMemoryStore } from "../store/sqlite-memory-store.js";
+import { SqliteRequestStore } from "../store/sqlite-request-store.js";
 import { MemoryUserIdSchema } from "../memory/memory-store.js";
 import type { MemoryStore } from "../memory/memory-store.js";
 import { createLearningReflector } from "../memory/learning-reflector.js";
 import type { LearningReflector } from "../memory/learning-reflector.js";
+import type { ChatResponse } from "../services/chat-service.js";
 import type { ConversationSummarizer } from "../services/conversation-summarizer.js";
 import { UnknownConversationError } from "../services/chat-service.js";
 
@@ -44,6 +55,8 @@ const StrategyOverrideSchema = z.enum([
 export interface ChatServerOptions {
   conversationStore: ConversationStore;
   memoryStore: MemoryStore;
+  requestStore: RequestStore;
+  logger?: EventLogger;
   registry?: ReadonlyMap<string, ReasoningStrategy>;
   timeoutMs?: number;
   reflect?: (strategy: ReasoningStrategy) => ReasoningStrategy;
@@ -59,6 +72,26 @@ class RequestTimeoutError extends Error {
     super("Chat request timed out.");
     this.name = "RequestTimeoutError";
   }
+}
+
+interface ChatRequestContext {
+  id: string;
+  startedAt: string;
+  userId: string | null;
+  finalized: boolean;
+}
+
+interface RequestOutcome {
+  status: RequestCompletion["status"];
+  httpStatus: number;
+  userId?: string | null;
+  route?: RequestCompletion["route"];
+  modelUsed?: string | null;
+  promptTokens?: number | null;
+  latencyMs?: number | null;
+  metrics?: RequestCompletion["metrics"];
+  failureCategory?: string | null;
+  trace?: readonly TraceEvent[];
 }
 
 function runWithTimeout<T>(run: Promise<T>, timeoutMs: number): Promise<T> {
@@ -87,6 +120,13 @@ function isJsonParserError(error: unknown): boolean {
     "type" in error &&
     error.type === "entity.parse.failed"
   );
+}
+
+function getSelectedRoute(
+  trace: readonly TraceEvent[],
+): RequestCompletion["route"] {
+  const routeEvent = trace.find((event) => event.type === "route");
+  return routeEvent?.type === "route" ? routeEvent.route : null;
 }
 
 export function createApp(options: ChatServerOptions): Express {
@@ -124,12 +164,117 @@ export function createApp(options: ChatServerOptions): Express {
       : {}),
   });
   const app = express();
+  const logger = options.logger ?? createLogger();
+  const contexts = new WeakMap<Response, ChatRequestContext>();
 
+  function finishRequest(
+    context: ChatRequestContext,
+    outcome: RequestOutcome,
+  ): void {
+    if (context.finalized) {
+      throw new Error("Chat request has already been finalized.");
+    }
+
+    const trace = outcome.trace ?? [];
+    const route = outcome.route ?? getSelectedRoute(trace);
+    if (outcome.status === "ok" && route === null) {
+      throw new Error("Successful chat response is missing its selected route.");
+    }
+    const completion: RequestCompletion = {
+      id: context.id,
+      userId: outcome.userId ?? context.userId,
+      route,
+      modelUsed: outcome.modelUsed ?? null,
+      promptTokens: outcome.promptTokens ?? null,
+      latencyMs: outcome.latencyMs ?? null,
+      status: outcome.status,
+      completedAt: new Date().toISOString(),
+      httpStatus: outcome.httpStatus,
+      metrics: outcome.metrics ?? null,
+      failureCategory: outcome.failureCategory ?? null,
+    };
+
+    options.requestStore.finish(completion, trace);
+    context.finalized = true;
+
+    for (const event of trace) {
+      logger.info({
+        requestId: context.id,
+        node: event.node,
+        type: event.type,
+        ...(event.type === "route" ? { route: event.route } : {}),
+      });
+    }
+
+    if (outcome.status === "ok") {
+      if (route === null) {
+        throw new Error("Successful chat response is missing its selected route.");
+      }
+      logger.info({
+        requestId: context.id,
+        node: "resposta",
+        type: "done",
+        route,
+        tokens: completion.promptTokens,
+      });
+      return;
+    }
+
+    const metadata = {
+      requestId: context.id,
+      node: "http",
+      type: outcome.status === "timeout" ? "timeout" : "failed",
+      httpStatus: outcome.httpStatus,
+      durationMs: Math.max(0, Date.now() - Date.parse(context.startedAt)),
+      ...(completion.failureCategory
+        ? { errorCategory: completion.failureCategory }
+        : {}),
+    };
+    if (outcome.status === "timeout") {
+      logger.warn(metadata);
+    } else {
+      logger.error(metadata);
+    }
+  }
+
+  app.use((request, response, next) => {
+    const path = request.path.toLowerCase().replace(/\/+$/, "");
+    if (request.method !== "POST" || path !== "/chat") {
+      next();
+      return;
+    }
+
+    const context: ChatRequestContext = {
+      id: `req-${randomUUID()}`,
+      startedAt: new Date().toISOString(),
+      userId: null,
+      finalized: false,
+    };
+    contexts.set(response, context);
+    response.setHeader("X-Request-Id", context.id);
+    options.requestStore.start({ id: context.id, startedAt: context.startedAt });
+    logger.info({ requestId: context.id, node: "http", type: "started" });
+    next();
+  });
   app.use(express.json());
   app.post("/chat", async (request, response) => {
+    const context = contexts.get(response);
+    if (!context) {
+      response.status(500).json({ error: "Internal server error" });
+      return;
+    }
+
     const parsedRequest = ChatRequestSchema.safeParse(request.body);
     if (!parsedRequest.success) {
-      response.status(400).json({ issues: parsedRequest.error.issues });
+      finishRequest(context, {
+        status: "error",
+        httpStatus: 400,
+        failureCategory: "invalid_request",
+      });
+      response.status(400).json({
+        requestId: context.id,
+        issues: parsedRequest.error.issues,
+      });
       return;
     }
 
@@ -140,17 +285,26 @@ export function createApp(options: ChatServerOptions): Express {
       reflect: shouldReflect = false,
       conversationId,
     } = parsedRequest.data;
+    context.userId = userId;
     const strategyOverride =
       strategyName === undefined
         ? undefined
         : StrategyOverrideSchema.safeParse(strategyName);
     if (strategyOverride && !strategyOverride.success) {
-      response.status(422).json({ error: "Unknown strategy" });
+      finishRequest(context, {
+        status: "error",
+        httpStatus: 422,
+        failureCategory: "unknown_strategy",
+      });
+      response
+        .status(422)
+        .json({ requestId: context.id, error: "Unknown strategy" });
       return;
     }
 
+    let result: ChatResponse;
     try {
-      const result = await runWithTimeout(
+      result = await runWithTimeout(
         graph.invoke({
           userId,
           message,
@@ -162,29 +316,106 @@ export function createApp(options: ChatServerOptions): Express {
         }),
         timeoutMs,
       );
-      response.status(200).json(result);
     } catch (error) {
       if (error instanceof ModelUnavailableError) {
+        const trace = error.trace.map(redactTraceEvent);
+        finishRequest(context, {
+          status: "error",
+          httpStatus: 503,
+          failureCategory: "models_unavailable",
+          trace,
+        });
         response.status(503).json({
+          requestId: context.id,
           error: "Models unavailable",
-          trace: error.trace,
+          trace,
         });
         return;
       }
       if (error instanceof RequestTimeoutError) {
-        response.status(504).json({ error: "Request timed out" });
+        finishRequest(context, {
+          status: "timeout",
+          httpStatus: 504,
+          failureCategory: "request_timeout",
+        });
+        response
+          .status(504)
+          .json({ requestId: context.id, error: "Request timed out" });
         return;
       }
       if (error instanceof UnknownConversationError) {
-        response.status(404).json({ error: "Unknown conversation" });
+        finishRequest(context, {
+          status: "error",
+          httpStatus: 404,
+          failureCategory: "unknown_conversation",
+        });
+        response
+          .status(404)
+          .json({ requestId: context.id, error: "Unknown conversation" });
         return;
       }
-      response.status(500).json({ error: "Internal server error" });
+      finishRequest(context, {
+        status: "error",
+        httpStatus: 500,
+        failureCategory: "internal_error",
+      });
+      response
+        .status(500)
+        .json({ requestId: context.id, error: "Internal server error" });
+      return;
     }
+
+    const trace = result.trace.map(redactTraceEvent);
+    finishRequest(context, {
+      status: "ok",
+      httpStatus: 200,
+      userId,
+      route: getSelectedRoute(result.trace),
+      modelUsed: result.metrics.modelUsed,
+      promptTokens: result.metrics.promptTokens,
+      latencyMs: result.metrics.latencyMs,
+      metrics: result.metrics,
+      trace,
+    });
+    response.status(200).json({ ...result, requestId: context.id, trace });
   });
 
-  const jsonErrorHandler: ErrorRequestHandler = (error, _request, response, next) => {
+  app.get("/requests/:id", (request, response) => {
+    const requestId = z.string().trim().min(1).safeParse(request.params.id);
+    if (!requestId.success) {
+      response.status(404).json({ error: "Request not found" });
+      return;
+    }
+    const storedRequest = options.requestStore.get(requestId.data);
+    if (!storedRequest) {
+      response.status(404).json({ error: "Request not found" });
+      return;
+    }
+
+    const { id, ...record } = storedRequest;
+    response.status(200).json({ requestId: id, ...record });
+  });
+
+  const jsonErrorHandler: ErrorRequestHandler = (
+    error,
+    _request,
+    response,
+    next,
+  ) => {
     if (isJsonParserError(error)) {
+      const context = contexts.get(response);
+      if (context) {
+        finishRequest(context, {
+          status: "error",
+          httpStatus: 400,
+          failureCategory: "malformed_json",
+        });
+        response.status(400).json({
+          requestId: context.id,
+          issues: malformedJsonIssues(),
+        });
+        return;
+      }
       response.status(400).json({ issues: malformedJsonIssues() });
       return;
     }
@@ -197,7 +428,11 @@ export function createApp(options: ChatServerOptions): Express {
     response,
     _next,
   ) => {
-    response.status(500).json({ error: "Internal server error" });
+    const context = contexts.get(response);
+    response.status(500).json({
+      ...(context ? { requestId: context.id } : {}),
+      error: "Internal server error",
+    });
   };
   app.use(genericErrorHandler);
 
@@ -213,12 +448,14 @@ async function main(): Promise<void> {
 
   const store = new SqliteOpsStore();
   const conversationStore = new SqliteConversationStore();
+  const requestStore = new SqliteRequestStore();
   let memoryStore: SqliteMemoryStore;
   try {
     memoryStore = new SqliteMemoryStore();
   } catch (error) {
     store.close();
     conversationStore.close();
+    requestStore.close();
     throw error;
   }
   const server = createServer(
@@ -226,12 +463,14 @@ async function main(): Promise<void> {
       registry: createAgentRegistry(store, memoryStore),
       conversationStore,
       memoryStore,
+      requestStore,
     }),
   );
   server.once("close", () => {
     store.close();
     conversationStore.close();
     memoryStore.close();
+    requestStore.close();
   });
   try {
     await new Promise<void>((resolveListen, rejectListen) => {
@@ -246,6 +485,7 @@ async function main(): Promise<void> {
     store.close();
     conversationStore.close();
     memoryStore.close();
+    requestStore.close();
     throw error;
   }
 

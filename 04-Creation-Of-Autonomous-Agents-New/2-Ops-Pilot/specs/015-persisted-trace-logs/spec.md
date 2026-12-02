@@ -76,16 +76,19 @@ As an operator investigating a request, I want its persisted node events and ass
 - **FR-006**: The system MUST expose `GET /requests/:id`, returning the matching persisted request record, its available metrics, and its trace events in execution order.
 - **FR-007**: The system MUST return a not-found response when `GET /requests/:id` refers to an unknown request, and MUST NOT return data belonging to another request.
 - **FR-008**: The system MUST return trace payloads as structured data while redacting credentials and secret values; payloads MUST NOT be copied into application logs.
-- **FR-009**: The system MUST provide the event logger at `src/obs/logger.ts`. It MUST emit one JSON object per event on a single line and include available event metadata, such as event name and request identifier.
+- **FR-009**: The system MUST provide the event logger at `src/obs/logger.ts`. It MUST emit one JSON object per event on a single line and include available event metadata, such as event type and request identifier.
 - **FR-010**: Application logs MUST contain metadata only. They MUST NOT contain request or trace payload contents, credentials, secrets, or raw provider error content.
 - **FR-011**: Request and trace persistence MUST preserve the order of trace events, including deterministic insertion order for events with equal timestamps.
 - **FR-012**: The system MUST represent incomplete or failed requests accurately and MUST NOT fabricate successful metrics, answers, or completion status when execution fails.
 - **FR-013**: Tests MUST verify request-ID consistency, durable metrics and trace retrieval, event ordering, unknown-request behavior, metadata-only JSON logging, and secret redaction without requiring live model-provider access.
+- **FR-014**: A successful request record MUST persist its identifier, `userId`, selected `route`, `modelUsed`, nullable real `promptTokens`, `latencyMs`, full available metrics, and status `ok`. Failed and incomplete records MUST retain their actual outcome and MUST NOT be marked `ok`.
+- **FR-015**: For a successful response, the system MUST emit a metadata-only completion log containing `requestId`, node `resposta`, type `done`, selected `route`, and the real `promptTokens` value as `tokens`; an unavailable token count MUST remain null.
+- **FR-016**: Each persisted trace event MUST retain its request identifier, zero-based sequence, node, event type, and structured payload. The payload MUST be the corresponding validated trace event with secret values redacted.
 
 ### Key Entities *(include if feature involves data)*
 
-- **Request record**: A chat request identified by a unique `requestId`, with its lifecycle outcome, available metrics, and timing information.
-- **Trace event**: A node-associated event belonging to one request, with an ordered position, occurrence time, and structured payload.
+- **Request record**: A chat request identified by a unique `requestId`, with its `userId`, selected route and model, token and latency metrics, lifecycle outcome, and timing information.
+- **Trace event**: A node-associated event belonging to one request, with a zero-based ordered position, occurrence time, and structured payload.
 - **Log event**: A single-line structured record of event metadata that may be correlated to a request but excludes request and trace payload contents.
 
 ## Success Criteria *(mandatory)*
@@ -107,4 +110,5 @@ As an operator investigating a request, I want its persisted node events and ass
 - Logs may include correlation and lifecycle metadata such as request ID, event name, outcome, and duration, but never request text, model output, trace payloads, or raw error content.
 - The existing deployment boundary governs access to the request-inspection endpoint; adding a new authentication or authorization model is outside this feature.
 - Event order is the order in which the application records events; when timestamps are equal, insertion order determines the returned order.
-- The exact JSON field names for metrics, request outcome, and trace payloads follow existing project conventions and are finalized during planning without changing these behavioral requirements.
+- Successful request records retain the named scalar metrics and identifiers in addition to the complete existing metrics object.
+- The existing chat metric `promptTokens` is nullable; persistence and completion logs retain null when the provider did not report real token usage.

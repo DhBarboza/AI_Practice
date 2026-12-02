@@ -16,7 +16,7 @@ import {
   ModelUnavailableError,
 } from "../agents/model.js";
 import { createApp } from "./server.js";
-import type { ReasoningStrategy } from "../agents/types.js";
+import type { ReasoningStrategy, TraceEvent } from "../agents/types.js";
 import type { ChatServerOptions } from "./server.js";
 import { createOpsTools } from "../agents/tools.js";
 import { SqliteOpsStore } from "../store/sqlite-ops-store.js";
@@ -25,13 +25,19 @@ import { SqliteConversationStore } from "../store/sqlite-conversation-store.js";
 import type { MemoryStore } from "../memory/memory-store.js";
 import { createLearningReflector } from "../memory/learning-reflector.js";
 import { createPlanAndExecuteStrategy } from "../agents/plan-and-execute.js";
+import { createLogger } from "../obs/logger.js";
+import type { EventLogger } from "../obs/logger.js";
+import type { RequestStore } from "../store/request-store.js";
+import { SqliteRequestStore } from "../store/sqlite-request-store.js";
 
 type TestChatServerOptions = Omit<
   ChatServerOptions,
-  "conversationStore" | "memoryStore"
+  "conversationStore" | "memoryStore" | "requestStore" | "logger"
 > & {
   conversationStore?: ConversationStore;
   memoryStore?: MemoryStore;
+  requestStore?: RequestStore;
+  logger?: EventLogger;
 };
 
 function fakeStrategy(
@@ -63,6 +69,8 @@ async function withServer(
 ): Promise<void> {
   const conversationStore =
     options.conversationStore ?? new SqliteConversationStore(":memory:");
+  const requestStore =
+    options.requestStore ?? new SqliteRequestStore(":memory:");
   const memoryStore = options.memoryStore ?? {
     async remember() {},
     async recall() {
@@ -77,6 +85,8 @@ async function withServer(
       ...options,
       conversationStore,
       memoryStore,
+      requestStore,
+      logger: options.logger ?? createLogger(() => {}),
       learningReflector: options.learningReflector ?? {
         async learn() {},
       },
@@ -101,6 +111,7 @@ async function withServer(
       );
     } finally {
       conversationStore.close();
+      requestStore.close();
     }
   }
 }
@@ -205,9 +216,11 @@ test("POST /chat returns a conversation ID and resumes the saved history", async
 
           assert.equal(response.status, 503);
           assert.deepEqual(payload, {
+            requestId: response.headers.get("x-request-id"),
             error: "Models unavailable",
             trace,
           });
+          assert.equal(payload.requestId, response.headers.get("x-request-id"));
           assert.equal("answer" in payload, false);
           assert.equal("metrics" in payload, false);
           assert.equal("modelUsed" in payload, false);
@@ -389,6 +402,7 @@ test("POST /chat fails explicitly when summary generation fails", async () => {
 
       assert.equal(response.status, 500);
       assert.deepEqual(await response.json(), {
+        requestId: response.headers.get("x-request-id"),
         error: "Internal server error",
       });
       assert.equal(strategyCalls, 0);
@@ -439,6 +453,7 @@ test("POST /chat dynamically routes and returns its result with conversation met
           "answer",
           "conversationId",
           "metrics",
+          "requestId",
           "trace",
         ]);
       },
@@ -467,8 +482,10 @@ test("POST /chat dynamically routes and returns its result with conversation met
       trace: unknown[];
       metrics: { llmCalls: number; latencyMs: number; historyMessages: number };
       conversationId: string;
+      requestId: string;
     };
     assert.deepEqual(result, {
+      requestId: response.headers.get("x-request-id"),
       answer: "Firing alerts checked.",
       trace: [
         {
@@ -742,7 +759,11 @@ test("POST /chat returns 400 issues for invalid and malformed bodies", async () 
         body,
       });
       assert.equal(response.status, 400);
-      const payload = (await response.json()) as { issues: unknown[] };
+      const payload = (await response.json()) as {
+        requestId: string;
+        issues: unknown[];
+      };
+      assert.equal(payload.requestId, response.headers.get("x-request-id"));
       assert.ok(Array.isArray(payload.issues));
       assert.ok(payload.issues.length > 0);
     }
@@ -772,7 +793,10 @@ test("POST /chat returns 422 for unknown strategies without execution", async ()
       }),
     });
     assert.equal(response.status, 422);
-    assert.deepEqual(await response.json(), { error: "Unknown strategy" });
+    assert.deepEqual(await response.json(), {
+      requestId: response.headers.get("x-request-id"),
+      error: "Unknown strategy",
+    });
     assert.equal(calls, 0);
   });
 });
@@ -830,6 +854,7 @@ test("POST /chat rejects malformed and unknown conversation IDs without executin
       });
       assert.equal(unknownResponse.status, 404);
       assert.deepEqual(await unknownResponse.json(), {
+        requestId: unknownResponse.headers.get("x-request-id"),
         error: "Unknown conversation",
       });
       assert.equal(createCalls, 0);
@@ -857,7 +882,10 @@ test("POST /chat returns 504 when strategy execution exceeds the deadline", asyn
         body: JSON.stringify({ userId: "user-1", message: "Wait" }),
       });
       assert.equal(response.status, 504);
-      assert.deepEqual(await response.json(), { error: "Request timed out" });
+      assert.deepEqual(await response.json(), {
+        requestId: response.headers.get("x-request-id"),
+        error: "Request timed out",
+      });
     },
   );
 });
@@ -874,7 +902,23 @@ test("POST /chat returns 500 for strategy failures without leaking the error", a
       body: JSON.stringify({ userId: "user-1", message: "Fail" }),
     });
     assert.equal(response.status, 500);
-    assert.deepEqual(await response.json(), { error: "Internal server error" });
+    const body = (await response.json()) as { requestId: string };
+    assert.deepEqual(body, {
+      requestId: response.headers.get("x-request-id"),
+      error: "Internal server error",
+    });
+    const storedResponse = await fetch(
+      `${baseUrl}/requests/${body.requestId}`,
+    );
+    const stored = (await storedResponse.json()) as {
+      status: string;
+      metrics: unknown;
+      failureCategory: string;
+    };
+    assert.equal(storedResponse.status, 200);
+    assert.equal(stored.status, "error");
+    assert.equal(stored.metrics, null);
+    assert.equal(stored.failureCategory, "internal_error");
   });
 });
 
@@ -933,4 +977,211 @@ test("POST /chat preserves operational-tool failure handling instead of returnin
       assert.equal(payload.trace.some((event) => event.type === "fallback"), false);
     },
   );
+});
+
+test("POST /chat correlates and persists successful request metadata and logs", async () => {
+  const lines: string[] = [];
+  const strategy = fakeStrategy("react", async () => ({
+    answer: "private answer output",
+    trace: [
+      {
+        node: "react",
+        type: "action",
+        tool: "lookup",
+        args: { apiKey: "private trace key" },
+      },
+      {
+        node: "react",
+        type: "answer",
+        content: "private answer output sk-123456789012345678901234",
+      },
+    ],
+    metrics: {
+      llmCalls: 1,
+      latencyMs: 2,
+      ...emptyContextMetrics(),
+      promptTokens: 13,
+    },
+  }));
+
+  await withServer(
+    {
+      registry: new Map([["react", strategy]]),
+      logger: createLogger((line) => lines.push(line)),
+    },
+    async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/chat`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          userId: "user-1",
+          message: "private chat message",
+        }),
+      });
+      const body = (await response.json()) as {
+        requestId: string;
+        trace: TraceEvent[];
+      };
+      const requestId = response.headers.get("x-request-id");
+
+      assert.equal(response.status, 200);
+      assert.ok(requestId);
+      assert.equal(body.requestId, requestId);
+      assert.ok(body.trace.some((event) => event.type === "route"));
+      const action = body.trace.find((event) => event.type === "action");
+      assert.equal(action?.args.apiKey, "[REDACTED]");
+      const answerTrace = body.trace.find((event) => event.type === "answer");
+      assert.ok(answerTrace?.type === "answer");
+      assert.equal(
+        answerTrace.content,
+        "private answer output [REDACTED]",
+      );
+
+      const storedResponse = await fetch(`${baseUrl}/requests/${requestId}`);
+      const stored = (await storedResponse.json()) as {
+        requestId: string;
+        userId: string;
+        route: string;
+        modelUsed: string;
+        promptTokens: number | null;
+        latencyMs: number;
+        status: string;
+        metrics: { promptTokens: number | null; historyMessages: number };
+        trace: Array<{ node: string; type: string; content?: string }>;
+      };
+      assert.equal(storedResponse.status, 200);
+      assert.equal(stored.requestId, requestId);
+      assert.equal(stored.userId, "user-1");
+      assert.equal(stored.route, "react");
+      assert.equal(stored.modelUsed, "test-model");
+      assert.equal(stored.promptTokens, 13);
+      assert.equal(stored.latencyMs, 2);
+      assert.equal(stored.status, "ok");
+      assert.equal(stored.metrics.promptTokens, 13);
+      assert.ok(stored.metrics.historyMessages >= 0);
+      assert.ok(stored.trace.some((event) => event.type === "route"));
+
+      const parsedLogs = lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+      assert.ok(parsedLogs.some(
+        (log) =>
+          log.requestId === requestId &&
+          log.node === "resposta" &&
+          log.type === "done" &&
+          log.route === "react" &&
+          log.tokens === 13,
+      ));
+      assert.ok(parsedLogs.some(
+        (log) => log.requestId === requestId && log.node === "react" && log.type === "answer",
+      ));
+      assert.equal(
+        lines.some((line) =>
+          line.includes("private chat message") ||
+          line.includes("private answer output"),
+        ),
+        false,
+      );
+    },
+  );
+});
+
+test("POST /chat keeps unavailable prompt tokens null in persistence and logs", async () => {
+  const lines: string[] = [];
+  await withServer(
+    {
+      registry: new Map([["react", fakeStrategy("react")]]),
+      logger: createLogger((line) => lines.push(line)),
+    },
+    async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/chat`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ userId: "user-1", message: "Check status" }),
+      });
+      const { requestId } = (await response.json()) as { requestId: string };
+      const storedResponse = await fetch(`${baseUrl}/requests/${requestId}`);
+      const stored = (await storedResponse.json()) as {
+        promptTokens: number | null;
+        metrics: { promptTokens: number | null };
+      };
+      const logs = lines.map((line) => JSON.parse(line) as Record<string, unknown>);
+
+      assert.equal(response.status, 200);
+      assert.equal(storedResponse.status, 200);
+      assert.equal(stored.promptTokens, null);
+      assert.equal(stored.metrics.promptTokens, null);
+      assert.ok(logs.some(
+        (log) =>
+          log.requestId === requestId &&
+          log.node === "resposta" &&
+          log.type === "done" &&
+          log.tokens === null,
+      ));
+    },
+  );
+});
+
+test("POST /chat assigns an ID before parsing malformed JSON", async () => {
+  await withServer({}, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/chat`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: "{",
+    });
+    const body = (await response.json()) as {
+      requestId: string;
+      issues: unknown[];
+    };
+    const requestId = response.headers.get("x-request-id");
+
+    assert.equal(response.status, 400);
+    assert.ok(requestId);
+    assert.equal(body.requestId, requestId);
+    assert.ok(body.issues.length > 0);
+
+    const storedResponse = await fetch(`${baseUrl}/requests/${requestId}`);
+    const stored = (await storedResponse.json()) as {
+      requestId: string;
+      status: string;
+      httpStatus: number;
+      failureCategory: string;
+    };
+    assert.equal(storedResponse.status, 200);
+    assert.equal(stored.requestId, requestId);
+    assert.equal(stored.status, "error");
+    assert.equal(stored.httpStatus, 400);
+    assert.equal(stored.failureCategory, "malformed_json");
+  });
+});
+
+test("GET /requests/:id returns a generic 404 and does not expose another request", async () => {
+  const requestStore = new SqliteRequestStore(":memory:");
+  requestStore.start({
+    id: "req-known",
+    startedAt: "2026-01-02T03:04:05.000Z",
+  });
+
+  await withServer({ requestStore }, async (baseUrl) => {
+    const unknownResponse = await fetch(`${baseUrl}/requests/req-unknown`);
+    assert.equal(unknownResponse.status, 404);
+    assert.deepEqual(await unknownResponse.json(), {
+      error: "Request not found",
+    });
+
+    const inProgressResponse = await fetch(`${baseUrl}/requests/req-known`);
+    const inProgress = (await inProgressResponse.json()) as {
+      requestId: string;
+      status: string;
+      completedAt: string | null;
+      httpStatus: number | null;
+      metrics: unknown;
+      trace: unknown[];
+    };
+    assert.equal(inProgressResponse.status, 200);
+    assert.equal(inProgress.requestId, "req-known");
+    assert.equal(inProgress.status, "in_progress");
+    assert.equal(inProgress.completedAt, null);
+    assert.equal(inProgress.httpStatus, null);
+    assert.equal(inProgress.metrics, null);
+    assert.deepEqual(inProgress.trace, []);
+  });
 });

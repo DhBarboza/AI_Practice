@@ -9,6 +9,8 @@ The server generates an opaque request ID before parsing the body. Every respons
 - include the generated identifier in the `X-Request-Id` response header; and
 - include the same value in a top-level `requestId` field in its JSON body.
 
+On success, the corresponding request record stores the validated `userId`, selected graph `route`, `modelUsed`, nullable real `promptTokens`, `latencyMs`, full metrics, and status `ok`. The null token count is retained when the model did not report real usage.
+
 ### Success
 
 HTTP `200` retains the existing response fields and adds `requestId`:
@@ -23,7 +25,7 @@ HTTP `200` retains the existing response fields and adds `requestId`:
 }
 ```
 
-`trace`, `metrics`, and `conversationId` retain their existing schemas and behavior.
+`trace`, `metrics`, and `conversationId` retain their existing schemas and structure; trace payloads redact credential values.
 
 ### Errors
 
@@ -49,7 +51,12 @@ HTTP `200` returns the request record and ordered trace:
 ```json
 {
   "requestId": "req-<opaque-id>",
-  "status": "succeeded",
+  "userId": "user-1",
+  "route": "react",
+  "modelUsed": "test-model",
+  "promptTokens": 12,
+  "latencyMs": 12,
+  "status": "ok",
   "startedAt": "2026-12-02T20:00:00.000Z",
   "completedAt": "2026-12-02T20:00:01.000Z",
   "httpStatus": 200,
@@ -81,13 +88,12 @@ Each observability event is one JSON object serialized on one physical line. A r
 {
   "timestamp": "2026-12-02T20:00:01.000Z",
   "level": "info",
-  "event": "trace_event",
   "requestId": "req-<opaque-id>",
-  "node": "router",
-  "eventType": "route",
-  "httpStatus": 200,
-  "durationMs": 12
+  "node": "resposta",
+  "type": "done",
+  "route": "react",
+  "tokens": 12
 }
 ```
 
-Only the metadata fields defined in the [data model](../data-model.md#log-event) may be emitted. In particular, do not log the request body, trace payload, model answer, credentials, or raw error content.
+The successful answer event uses `node: "resposta"`, `type: "done"`, selected `route`, and the real token count (null if unavailable). Trace events may also be logged by node and type. Only the metadata fields defined in the [data model](../data-model.md#log-event) may be emitted. In particular, do not log the request body, trace payload, model answer, credentials, or raw error content.

@@ -2908,7 +2908,26 @@ async function answerNode(state: typeof GraphState.State) {
 #### Outputs:
 
 ```md
+**Criados:**
 
+- 2-Ops-Pilot/src/obs/logger.test.ts
+- 2-Ops-Pilot/src/obs/logger.ts
+- 2-Ops-Pilot/src/obs/trace-redaction.test.ts
+- 2-Ops-Pilot/src/obs/trace-redaction.ts
+- 2-Ops-Pilot/src/store/request-store.ts
+- 2-Ops-Pilot/src/store/sqlite-request-store.test.ts
+- 2-Ops-Pilot/src/store/sqlite-request-store.ts
+
+**Modificados:**
+
+- 2-Ops-Pilot/specs/015-persisted-trace-logs/contracts/request-observability.md
+- 2-Ops-Pilot/specs/015-persisted-trace-logs/data-model.md
+- 2-Ops-Pilot/specs/015-persisted-trace-logs/plan.md
+- 2-Ops-Pilot/specs/015-persisted-trace-logs/research.md
+- 2-Ops-Pilot/specs/015-persisted-trace-logs/spec.md
+- 2-Ops-Pilot/specs/015-persisted-trace-logs/tasks.md
+- 2-Ops-Pilot/src/http/server.test.ts
+- 2-Ops-Pilot/src/http/server.ts
 ```
 
 ### 5. Prompt - Complementar:

@@ -11,6 +11,7 @@
 ### SQLite request and trace persistence
 
 - **Decision**: Implement request persistence behind a dedicated store interface and a `DatabaseSync`-backed SQLite store, using the existing `OPSPILOT_DB` location. Persist requests and trace events in the explicitly requested tables. Finalize the request outcome and insert all available trace events atomically.
+- **Decision**: Store success with status `ok`; use `error` or `timeout` for failures and preserve nullable, provider-reported `promptTokens` without estimating or substituting values.
 - **Rationale**: The repository already uses `node:sqlite`, prepared statements, Zod row validation, and `:memory:` tests. Explicit transactions ensure the final status, metrics, and associated trace events are committed together or rolled back together. The Node.js SQLite API exposes prepared statements and explicit transactions; SQLite transactions provide all-or-nothing commit/rollback behavior.
 - **Alternatives considered**: A separate database file or new environment variable was rejected because the repository already centralizes persistent data under `OPSPILOT_DB`. Keeping the whole trace as an unstructured column on `requests` was rejected because the feature requires a separate `trace_events` table and ordered event retrieval.
 

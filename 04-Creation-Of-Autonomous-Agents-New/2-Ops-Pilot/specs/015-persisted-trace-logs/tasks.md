@@ -30,7 +30,7 @@ No setup tasks are needed: the TypeScript service, Express, Zod, `node:sqlite`, 
 
 **Purpose**: Define the shared persistence contract required by the HTTP and SQLite implementations.
 
-- [ ] T001 Define Zod request and trace record schemas plus the `RequestStore` interface in `src/store/request-store.ts`. Include the exact statuses `in_progress`, `succeeded`, `failed`, and `timed_out`; ISO 8601 `startedAt` and nullable `completedAt`; nullable `httpStatus`, `metrics`, and `failureCategory`; non-negative trace `sequence`; and the existing trace event types `thought`, `plan`, `critique`, `answer`, `action`, `observation`, `summarize`, `fallback`, and `route`.
+- [X] T001 Define Zod request and trace record schemas plus the `RequestStore` interface in `src/store/request-store.ts`. Include the exact statuses `in_progress`, `ok`, `error`, and `timeout`; request fields `id`, nullable `userId`, `route`, `modelUsed`, `promptTokens`, `latencyMs`, `metrics`, and `failureCategory`; ISO 8601 `startedAt` and nullable `completedAt`; non-negative zero-based trace `seq`; and the existing trace event types `thought`, `plan`, `critique`, `answer`, `action`, `observation`, `summarize`, `fallback`, and `route`.
 
 **Checkpoint**: The request-store contract is defined; user-story test and implementation work can begin.
 
@@ -46,15 +46,15 @@ No setup tasks are needed: the TypeScript service, Express, Zod, `node:sqlite`, 
 
 > Write these tests first and verify that they fail before implementing the corresponding behavior.
 
-- [ ] T002 [P] [US1] Add `node:test` cases in `src/store/sqlite-request-store.test.ts` proving that a new request has status `in_progress` with `completedAt`, `httpStatus`, and `metrics` null; finalization stores the outcome, available metrics, and trace; and failed requests do not receive fabricated metrics.
-- [ ] T003 [P] [US1] Add `node:test` cases in `src/obs/trace-redaction.test.ts` for nested secret-bearing fields and recognizable credential values, asserting that unrelated structured trace values remain intact.
-- [ ] T004 [P] [US1] Extend `src/http/server.test.ts` with deterministic tests for identical `requestId` values in successful and error `/chat` bodies and response headers, plus retrieval of the request record and trace through `GET /requests/:id`.
+- [X] T002 [P] [US1] Add `node:test` cases in `src/store/sqlite-request-store.test.ts` proving that a new request has status `in_progress` with `completedAt`, `httpStatus`, and metrics null; successful finalization stores `userId`, `route`, `modelUsed`, nullable `promptTokens`, `latencyMs`, full metrics, and status `ok`; and failed requests are not marked `ok` or given fabricated metrics.
+- [X] T003 [P] [US1] Add `node:test` cases in `src/obs/trace-redaction.test.ts` for nested secret-bearing fields and recognizable credential values, asserting that unrelated structured trace values remain intact.
+- [X] T004 [P] [US1] Extend `src/http/server.test.ts` with deterministic tests for identical `requestId` values in successful and error `/chat` bodies and response headers, plus retrieval of the request record and trace through `GET /requests/:id`.
 
 ### Implementation for User Story 1
 
-- [ ] T005 [US1] Implement the pure recursive trace-redaction helper in `src/obs/trace-redaction.ts`; redact known secret fields and recognizable credential patterns while preserving the existing trace-event structure.
-- [ ] T006 [US1] Implement `SqliteRequestStore` in `src/store/sqlite-request-store.ts` using `DatabaseSync`, prepared statements, Zod-validated rows, and atomic request finalization. Create `requests` with a status `CHECK` for `in_progress`, `succeeded`, `failed`, and `timed_out`; create `trace_events` with a non-negative per-request `sequence`, a composite `(request_id, sequence)` key, and a request foreign key; store validated metrics and redacted payloads as JSON; retrieve events ordered by `sequence`; support both the configured database path and `:memory:`.
-- [ ] T007 [US1] Add request-ID middleware before `express.json()`, include the ID in every `/chat` response body and the `X-Request-Id` header, persist success and error outcomes, expose `GET /requests/:id`, and inject/close the production request store in `src/http/server.ts`; update the `createApp` test setup in `src/http/server.test.ts` to use an isolated in-memory request store.
+- [X] T005 [US1] Implement the pure recursive trace-redaction helper in `src/obs/trace-redaction.ts`; redact known secret fields and recognizable credential patterns while preserving the existing trace-event structure.
+- [X] T006 [US1] Implement `SqliteRequestStore` in `src/store/sqlite-request-store.ts` using `DatabaseSync`, prepared statements, Zod-validated rows, and atomic request finalization. Create `requests` with `id`, `user_id`, `route`, `model_used`, `prompt_tokens`, `latency_ms`, status, timestamps, HTTP status, full metrics JSON, and sanitized failure category; constrain status to `in_progress`, `ok`, `error`, or `timeout`. Create `trace_events` with zero-based non-negative `seq`, `node`, `type`, full redacted event `payload_json`, and `occurred_at`; use `(request_id, seq)` as the key and reference `requests(id)`; retrieve events ordered by `seq`; support the configured database path and `:memory:`.
+- [X] T007 [US1] Add request-ID middleware before `express.json()`, include the ID in every `/chat` response body and the `X-Request-Id` header, persist success and error outcomes, expose `GET /requests/:id`, and inject/close the production request store in `src/http/server.ts`; update the `createApp` test setup in `src/http/server.test.ts` to use an isolated in-memory request store.
 
 **Checkpoint**: User Story 1 works independently with deterministic strategies and in-memory persistence.
 
@@ -70,13 +70,13 @@ No setup tasks are needed: the TypeScript service, Express, Zod, `node:sqlite`, 
 
 > Write these tests first and verify that they fail before implementing the corresponding behavior.
 
-- [ ] T008 [P] [US2] Add `node:test` cases in `src/obs/logger.test.ts` proving that each event emits one JSON object on one line, accepts only the metadata fields from `data-model.md`, and rejects payload or raw-error fields.
+- [X] T008 [P] [US2] Add `node:test` cases in `src/obs/logger.test.ts` proving that each event emits one JSON object on one line, accepts only the metadata fields from `data-model.md`, and rejects payload or raw-error fields.
 
 ### Implementation for User Story 2
 
-- [ ] T009 [US2] Implement the strict metadata-only event logger in `src/obs/logger.ts`; serialize one record per line with timestamp, level, event name, and available request/node/status/duration/error-category metadata, without accepting or serializing payloads.
-- [ ] T010 [US2] Extend `src/http/server.test.ts` with a captured-writer integration test for request lifecycle and trace-event logs; assert that trace node and type appear while request text, trace payloads, credentials, and provider error details do not.
-- [ ] T011 [US2] Integrate the logger into request lifecycle and trace-event handling in `src/http/server.ts`, emitting metadata-only records for starts, outcomes, and each trace event without changing existing HTTP status behavior.
+- [X] T009 [US2] Implement the strict metadata-only event logger in `src/obs/logger.ts`; serialize one record per line with timestamp, level, request ID, node, `type`, route, and real `tokens` metadata when available, without accepting or serializing payloads.
+- [X] T010 [US2] Extend `src/http/server.test.ts` with a captured-writer integration test for request lifecycle and trace-event logs; assert that trace node and type appear while request text, trace payloads, credentials, and provider error details do not.
+- [X] T011 [US2] Integrate the logger into request lifecycle and trace-event handling in `src/http/server.ts`; emit metadata for each trace event and the successful completion event `{ requestId, node: "resposta", type: "done", route, tokens: promptTokens }` without changing existing HTTP status behavior.
 
 **Checkpoint**: User Story 2 produces parseable metadata-only JSON logs independently of model-provider access.
 
@@ -92,8 +92,8 @@ No setup tasks are needed: the TypeScript service, Express, Zod, `node:sqlite`, 
 
 > The persistence and retrieval implementation is shared with User Story 1; these tests exercise the additional durability and edge-case acceptance criteria.
 
-- [ ] T012 [P] [US3] Add a file-backed close/reopen test in `src/store/sqlite-request-store.test.ts` that stores metrics and multiple sanitized events, uses a test-only prepared `UPDATE` against the temporary database to set identical `occurred_at` values, then reopens the store and verifies the request, payloads, and sequence order survive.
-- [ ] T013 [US3] Add HTTP regression tests in `src/http/server.test.ts` proving that an unknown `GET /requests/:id` returns a generic 404 without another request's data and that an `in_progress` request has null completion/status/metrics and is not reported as successful.
+- [X] T012 [P] [US3] Add a file-backed close/reopen test in `src/store/sqlite-request-store.test.ts` that stores metrics and multiple sanitized events, uses a test-only prepared `UPDATE` against the temporary database to set identical `occurred_at` values, then reopens the store and verifies the request, payloads, and sequence order survive.
+- [X] T013 [US3] Add HTTP regression tests in `src/http/server.test.ts` proving that an unknown `GET /requests/:id` returns a generic 404 without another request's data and that an `in_progress` request has null completion/status/metrics and is not reported as successful.
 
 **Checkpoint**: User Story 3's restart, ordering, redaction, and unknown-request criteria pass independently of live model services.
 
@@ -103,8 +103,8 @@ No setup tasks are needed: the TypeScript service, Express, Zod, `node:sqlite`, 
 
 **Purpose**: Validate the complete feature and keep the runnable guide aligned with the implementation.
 
-- [ ] T014 Run the focused acceptance command documented in `specs/015-persisted-trace-logs/quickstart.md`; resolve failures in the source/test files named by that command and keep the guide's runnable command and expected results accurate.
-- [ ] T015 Run `npm run typecheck` and `npm test` from the project root as defined in `package.json`; resolve any regressions in the touched source and test files.
+- [X] T014 Run the focused acceptance command documented in `specs/015-persisted-trace-logs/quickstart.md`; resolve failures in the source/test files named by that command and keep the guide's runnable command and expected results accurate.
+- [X] T015 Run `npm run typecheck` and `npm test` from the project root as defined in `package.json`; resolve any regressions in the touched source and test files.
 
 ---
 

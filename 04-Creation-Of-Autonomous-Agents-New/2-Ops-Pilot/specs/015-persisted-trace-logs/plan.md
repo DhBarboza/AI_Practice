@@ -50,7 +50,8 @@ No constitutional exception is required.
 
 - Add a `RequestStore` interface and a `SqliteRequestStore` implementation. The production composition passes the store to the HTTP application; tests inject an in-memory instance. The SQLite store uses the existing `OPSPILOT_DB` path so request and operational persistence remain in the configured database file without adding configuration.
 - Generate an opaque `req-`-prefixed UUID in middleware before `express.json()`. Set `X-Request-Id` immediately and add the same identifier to every `/chat` success or error body. Do not accept a client-supplied ID as the server's correlation ID.
-- Create the request row in an in-progress state before validation. Finalize it with HTTP outcome, available metrics, and any available trace. Keep a request interrupted by process failure in the in-progress state rather than treating it as successful.
+- Create the request row in an `in_progress` state before validation. Finalize it with HTTP outcome, available metrics, and any available trace. Use `ok` only for successful HTTP 200 responses; use `error` or `timeout` for the actual failure outcome. Keep a request interrupted by process failure in the in-progress state rather than treating it as successful.
+- Persist successful request metadata as `id`, `userId`, selected `route`, `modelUsed`, nullable real `promptTokens`, `latencyMs`, full chat metrics, and `status: "ok"`.
 - Store trace events in `trace_events` with an explicit per-request sequence. Use sequence, not timestamps, as the stable ordering key; timestamps can be equal.
 - Persist metrics as validated JSON and trace events as validated, redacted structured JSON. Keep the existing trace event shape at the API boundary.
 - Finalize a request and insert its trace events in one SQLite transaction. If a failure provides a trace (for example, model unavailability), persist that sanitized trace; do not fabricate metrics or a successful result for errors or timeouts.
