@@ -17,6 +17,8 @@ export function formatTrace(trace: readonly TraceEvent[]): string {
         return `[${number}] OBSERVATION [${event.node}] ${event.tool}: ${event.content}`;
         case "summarize":
         return `[${number}] SUMMARIZE [${event.node}] messages=${event.messagesSummarized} estimatedTokens=${event.estimatedTokens}`;
+        case "fallback":
+        return `[${number}] FALLBACK [${event.node}] ${event.primaryModel} -> ${event.fallbackModel} (${event.failureCategory})`;
         default:
         return `[${number}] ${event.type.toUpperCase()} [${event.node}]: ${event.content}`;
       }

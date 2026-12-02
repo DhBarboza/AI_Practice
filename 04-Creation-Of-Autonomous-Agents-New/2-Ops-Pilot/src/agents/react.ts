@@ -3,7 +3,7 @@ import type { BaseMessage } from "@langchain/core/messages";
 import { createReactAgent } from "@langchain/langgraph/prebuilt";
 import { MemoryOpsStore } from "./store.js";
 import type { OpsStore } from "./store.js";
-import { createModel } from "./model.js";
+import { createModel, getModelUsageCheckpoint, getModelUsedSince } from "./model.js";
 import { createChatOpsTools, createOpsTools } from "./tools.js";
 import type { ChatMemoryContext } from "./tools.js";
 import type { MemoryStore } from "../memory/memory-store.js";
@@ -86,6 +86,7 @@ export function createReactStrategy(
       const baseSources = contextSourcesForInput(input);
       let operationalToolContext = baseSources.operationalToolContext;
       let toolCalls = 0;
+      const modelUsageCheckpoint = getModelUsageCheckpoint();
       const messages = await runAgent(
         input.input,
         input.maxIterations,
@@ -113,6 +114,7 @@ export function createReactStrategy(
           operationalToolContext,
         }),
       );
+      const modelUsed = getModelUsedSince(modelUsageCheckpoint);
 
       return ReasoningResultSchema.parse({
         answer,
@@ -120,6 +122,7 @@ export function createReactStrategy(
         metrics: {
           llmCalls: countAiMessages(messages),
           latencyMs: Math.max(0, performance.now() - startedAt),
+          ...(modelUsed ? { modelUsed } : {}),
           ...contextMetrics,
         },
       });

@@ -1,6 +1,13 @@
 import { HumanMessage, SystemMessage } from "@langchain/core/messages";
 import { z } from "zod";
-import { createModel } from "../agents/model.js";
+import {
+  createModel,
+  ModelUnavailableError,
+  runWithIsolatedModelTelemetry,
+  runWithModelTelemetry,
+  withModelNode,
+} from "../agents/model.js";
+import type { FallbackTraceEvent } from "../agents/types.js";
 import {
   MemoryFactSchema,
   MemoryUserIdSchema,
@@ -33,6 +40,7 @@ export interface LearningReflector {
 export interface CreateLearningReflectorOptions {
   memoryStore: Pick<MemoryStore, "remember">;
   assess?: LearningAssessor;
+  onFallback?: (event: FallbackTraceEvent) => void;
 }
 
 const LEARNING_INSTRUCTIONS = [
@@ -68,12 +76,28 @@ async function assessWithModel(message: string): Promise<unknown> {
 export function createLearningReflector({
   memoryStore,
   assess = assessWithModel,
+  onFallback,
 }: CreateLearningReflectorOptions): LearningReflector {
   return {
     async learn(userId, message): Promise<void> {
       const validatedUserId = MemoryUserIdSchema.parse(userId);
       const validatedMessage = z.string().trim().min(1).parse(message);
-      const result = LearningResultSchema.parse(await assess(validatedMessage));
+      let assessment: unknown;
+      try {
+        assessment = await runWithIsolatedModelTelemetry(async () => {
+          const { result, telemetry } = await runWithModelTelemetry(() =>
+            withModelNode("learning", () => assess(validatedMessage)),
+          );
+          for (const event of telemetry.fallbackEvents) onFallback?.(event);
+          return result;
+        });
+      } catch (error) {
+        if (error instanceof ModelUnavailableError) {
+          for (const event of error.trace) onFallback?.(event);
+        }
+        throw error;
+      }
+      const result = LearningResultSchema.parse(assessment);
 
       if (!result.hasLearning || result.fact === null) return;
       const fact = MemoryFactSchema.parse(result.fact);

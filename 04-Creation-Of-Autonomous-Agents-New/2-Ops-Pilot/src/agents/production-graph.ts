@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { Annotation, END, START, StateGraph } from "@langchain/langgraph";
-import type { ChatOpenAI } from "@langchain/openai";
 import {
   aggregateContextMetrics,
   combineContextMetrics,
@@ -47,7 +46,16 @@ import type {
   ConversationSummarizer,
   ConversationSummaryInput,
 } from "../services/conversation-summarizer.js";
-import { createModel } from "./model.js";
+import {
+  createModel,
+  ModelConfigurationError,
+  ModelInvocationError,
+  ModelUnavailableError,
+  runWithIsolatedModelTelemetry,
+  runWithModelTelemetry,
+  withModelNode,
+} from "./model.js";
+import type { ResilientChatModel } from "./model.js";
 import { planAndExecuteStrategy } from "./plan-and-execute.js";
 import { reactStrategy } from "./react.js";
 import { withReflection } from "./reflection.js";
@@ -116,7 +124,7 @@ export interface ProductionGraphDependencies {
   onLearningError?: (category: string) => void;
   summarizer?: ConversationSummarizer;
   budgets?: SectionBudget;
-  modelFactory?: () => ChatOpenAI;
+  modelFactory?: () => ResilientChatModel;
   routeClassifier?: RouteClassifier;
   reflect?: (strategy: ReasoningStrategy) => ReasoningStrategy;
 }
@@ -212,7 +220,9 @@ export function createProductionGraph(
         messages: pendingHistory,
       };
       const generated = ConversationSummaryResultSchema.parse(
-        await summarizer.summarize(summaryInput),
+        await withModelNode("context", () =>
+          summarizer.summarize(summaryInput),
+        ),
       );
       const coveredMessage = pendingHistory[pendingHistory.length - 1];
       if (!coveredMessage) {
@@ -298,16 +308,25 @@ export function createProductionGraph(
       let decision: RouteDecision;
       try {
         decision = RouteDecisionSchema.parse(
-          dependencies.routeClassifier
-            ? await dependencies.routeClassifier(state.message)
-            : await modelFactory()
-                .withStructuredOutput(RouteDecisionSchema)
-                .invoke([
-                  ["system", ROUTER_SYSTEM_PROMPT],
-                  ["user", state.message],
-                ]),
+          await withModelNode("router", () =>
+            dependencies.routeClassifier
+              ? dependencies.routeClassifier(state.message)
+              : modelFactory()
+                  .withStructuredOutput(RouteDecisionSchema)
+                  .invoke([
+                    ["system", ROUTER_SYSTEM_PROMPT],
+                    ["user", state.message],
+                  ]),
+          ),
         );
-      } catch {
+      } catch (error) {
+        if (
+          error instanceof ModelUnavailableError ||
+          error instanceof ModelConfigurationError ||
+          error instanceof ModelInvocationError
+        ) {
+          throw error;
+        }
         decision = {
           route: "react",
           reason: "Routing model failed; defaulted to the react strategy.",
@@ -358,12 +377,14 @@ export function createProductionGraph(
     }
 
     const result = ReasoningResultSchema.parse(
-      await strategy.run({
-        input: context.prompt,
-        maxIterations: 8,
-        userId: state.userId,
-        contextSources: context.contextSources,
-      }),
+      await withModelNode(route, () =>
+        strategy.run({
+          input: context.prompt,
+          maxIterations: 8,
+          userId: state.userId,
+          contextSources: context.contextSources,
+        }),
+      ),
     );
     const taggedTrace = result.trace.map((event) =>
       TraceEventSchema.parse({
@@ -413,13 +434,21 @@ export function createProductionGraph(
             routing.llmCalls,
           latencyMs: result.metrics.latencyMs,
           historyMessages: context.retainedHistory.length,
+          ...(result.metrics.modelUsed
+            ? { modelUsed: result.metrics.modelUsed }
+            : {}),
         },
       });
 
       if (dependencies.learningReflector) {
         void Promise.resolve()
           .then(() =>
-            dependencies.learningReflector?.learn(state.userId, state.message),
+            runWithIsolatedModelTelemetry(() =>
+              dependencies.learningReflector!.learn(
+                state.userId,
+                state.message,
+              ),
+            ),
           )
           .catch((error: unknown) => {
             const category =
@@ -454,19 +483,25 @@ export function createProductionGraph(
   return {
     async invoke(rawInput) {
       const input = ProductionGraphInputSchema.parse(rawInput);
-      const state = await graph.invoke({
-        userId: input.userId,
-        message: input.message,
-        conversationId: input.conversationId ?? null,
-        strategyOverride: input.strategyOverride,
-        reflectOverride: input.reflectOverride ?? false,
-        preparedContext: null,
-        routing: null,
-        strategyResult: null,
-        trace: [],
-        chatResponse: null,
+      const { result: state, telemetry } = await runWithModelTelemetry(() =>
+        graph.invoke({
+          userId: input.userId,
+          message: input.message,
+          conversationId: input.conversationId ?? null,
+          strategyOverride: input.strategyOverride,
+          reflectOverride: input.reflectOverride ?? false,
+          preparedContext: null,
+          routing: null,
+          strategyResult: null,
+          trace: [],
+          chatResponse: null,
+        }),
+      );
+      const response = ChatResponseSchema.parse(state.chatResponse);
+      return ChatResponseSchema.parse({
+        ...response,
+        trace: [...response.trace, ...telemetry.fallbackEvents],
       });
-      return ChatResponseSchema.parse(state.chatResponse);
     },
   };
 }

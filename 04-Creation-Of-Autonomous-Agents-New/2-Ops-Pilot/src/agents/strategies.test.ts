@@ -1,11 +1,19 @@
 import assert from "node:assert/strict";
 import { AIMessage, ToolMessage } from "@langchain/core/messages";
+import { RunnableLambda } from "@langchain/core/runnables";
 import test from "node:test";
+import { emptyContextMetrics } from "../context/tokens.js";
+import {
+  createResilientRunnable,
+  ModelUnavailableError,
+  runWithModelTelemetry,
+} from "./model.js";
 import {
   createPlanAndExecuteStrategy,
   type PlanEngine,
 } from "./plan-and-execute.js";
 import { createReactStrategy } from "./react.js";
+import { withReflection } from "./reflection.js";
 import { ReasoningResultSchema } from "./types.js";
 import { MemoryOpsStore } from "./store.js";
 
@@ -510,4 +518,64 @@ test("chat user context reaches both strategy tool factories without changing mo
   });
 
   assert.deepEqual(planContext, { memoryStore, userId: "user-a" });
+});
+
+test("reflection reports the answer model rather than a later critic model", async () => {
+  const strategy = {
+    name: "test",
+    async run() {
+      return ReasoningResultSchema.parse({
+        answer: "final answer",
+        trace: [],
+        metrics: {
+          llmCalls: 1,
+          latencyMs: 1,
+          modelUsed: "answer-model",
+          ...emptyContextMetrics(),
+        },
+      });
+    },
+  };
+  const reflectingStrategy = withReflection(strategy, {
+    critic: async () => {
+      await createResilientRunnable(
+        RunnableLambda.from(async () => "approved"),
+        undefined,
+        { primaryModel: "critic-model" },
+      ).invoke("review");
+      return { approved: true, feedback: "" };
+    },
+  });
+
+  const { result, telemetry } = await runWithModelTelemetry(() =>
+    reflectingStrategy.run({
+      input: "review this answer",
+      maxIterations: 2,
+    }),
+  );
+
+  assert.equal(result.answer, "final answer");
+  assert.equal(result.metrics.modelUsed, "answer-model");
+  assert.equal(telemetry.modelUsed, "critic-model");
+});
+
+test("Plan-and-Execute does not convert model unavailability into a tool failure", async () => {
+  const strategy = createPlanAndExecuteStrategy({
+    createEngine: () => ({
+      async plan() {
+        return { steps: ["Check alerts"] };
+      },
+      async execute() {
+        throw new ModelUnavailableError([]);
+      },
+      async replan() {
+        throw new Error("Unreachable after model outage.");
+      },
+    }),
+  });
+
+  await assert.rejects(
+    strategy.run({ input: "Check alerts", maxIterations: 1 }),
+    ModelUnavailableError,
+  );
 });

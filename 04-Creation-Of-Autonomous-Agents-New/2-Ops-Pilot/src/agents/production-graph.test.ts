@@ -1,6 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { RunnableLambda } from "@langchain/core/runnables";
 import { emptyContextMetrics } from "../context/tokens.js";
+import {
+  createResilientRunnable,
+  getModelUsageCheckpoint,
+  getModelUsedSince,
+} from "./model.js";
 import { SqliteConversationStore } from "../store/sqlite-conversation-store.js";
 import type { MemoryStore } from "../memory/memory-store.js";
 import type { ReasoningStrategy, TraceEvent } from "./types.js";
@@ -38,6 +44,7 @@ function strategy(
         metrics: {
           llmCalls: 1,
           latencyMs: 2,
+          modelUsed: "test-model",
           ...emptyContextMetrics(),
         },
       };
@@ -194,6 +201,220 @@ test("production graph falls back to react when route classification fails", asy
     assert.equal(response.trace[0]?.route, "react");
     assert.match(response.trace[0]?.reason ?? "", /defaulted to the react strategy/);
     assert.deepEqual(strategyCalls, ["react"]);
+  } finally {
+    conversationStore.close();
+  }
+});
+
+test("production graph attributes reserve activation and reports its answer model", async () => {
+  const conversationStore = new SqliteConversationStore(":memory:");
+  let primaryCalls = 0;
+  let reserveCalls = 0;
+  const fallbackStrategy: ReasoningStrategy = {
+    name: "react",
+    async run() {
+      const checkpoint = getModelUsageCheckpoint();
+      const answer = await createResilientRunnable(
+        RunnableLambda.from(async () => {
+          primaryCalls += 1;
+          throw Object.assign(new Error("provider detail must stay private"), {
+            status: 503,
+          });
+        }),
+        RunnableLambda.from(async () => {
+          reserveCalls += 1;
+          return "reserve answer";
+        }),
+        { primaryModel: "primary-id", fallbackModel: "reserve-id" },
+      ).invoke("request");
+
+      return {
+        answer,
+        trace: [{ node: "react", type: "answer", content: answer }],
+        metrics: {
+          llmCalls: 1,
+          latencyMs: 2,
+          modelUsed: getModelUsedSince(checkpoint),
+          ...emptyContextMetrics(),
+        },
+      };
+    },
+  };
+  const graph = createProductionGraph({
+    conversationStore,
+    memoryStore: createMemoryStore(),
+    strategyRegistry: new Map([["react", fallbackStrategy]]),
+  });
+
+  try {
+    const response = await graph.invoke({
+      userId: "user-1",
+      message: "Check service status",
+      strategyOverride: "react",
+    });
+
+    assert.equal(primaryCalls, 3);
+    assert.equal(reserveCalls, 1);
+    assert.equal(response.answer, "reserve answer");
+    assert.equal(response.metrics.modelUsed, "reserve-id");
+    assert.deepEqual(
+      response.trace.filter((event) => event.type === "fallback"),
+      [
+        {
+          node: "react",
+          type: "fallback",
+          primaryModel: "primary-id",
+          fallbackModel: "reserve-id",
+          failureCategory: "primary_exhausted",
+        },
+      ],
+    );
+  } finally {
+    conversationStore.close();
+  }
+});
+
+test("production graph isolates concurrent telemetry and keeps the final answer model", async () => {
+  const conversationStore = new SqliteConversationStore(":memory:");
+  let reserveCalls = 0;
+  const multiCallStrategy: ReasoningStrategy = {
+    name: "react",
+    async run(input) {
+      const checkpoint = getModelUsageCheckpoint();
+      const firstCall = await createResilientRunnable(
+        RunnableLambda.from(async (prompt: string) => {
+          if (prompt.includes("fallback request")) {
+            throw Object.assign(new Error("provider details"), { status: 503 });
+          }
+          return "primary intermediate";
+        }),
+        RunnableLambda.from(async () => {
+          reserveCalls += 1;
+          return "reserve intermediate";
+        }),
+        { primaryModel: "first-primary", fallbackModel: "first-reserve" },
+      ).invoke(input.input);
+      const answer = await createResilientRunnable(
+        RunnableLambda.from(async () => "final answer"),
+        undefined,
+        { primaryModel: "final-primary" },
+      ).invoke(firstCall);
+
+      return {
+        answer,
+        trace: [{ node: "react", type: "answer", content: answer }],
+        metrics: {
+          llmCalls: 2,
+          latencyMs: 2,
+          modelUsed: getModelUsedSince(checkpoint),
+          ...emptyContextMetrics(),
+        },
+      };
+    },
+  };
+  const graph = createProductionGraph({
+    conversationStore,
+    memoryStore: createMemoryStore(),
+    strategyRegistry: new Map([["react", multiCallStrategy]]),
+  });
+
+  try {
+    const [fallbackResponse, primaryResponse] = await Promise.all([
+      graph.invoke({
+        userId: "user-1",
+        message: "fallback request",
+        strategyOverride: "react",
+      }),
+      graph.invoke({
+        userId: "user-2",
+        message: "primary request",
+        strategyOverride: "react",
+      }),
+    ]);
+
+    assert.equal(reserveCalls, 1);
+    assert.equal(fallbackResponse.metrics.modelUsed, "final-primary");
+    assert.equal(primaryResponse.metrics.modelUsed, "final-primary");
+    assert.deepEqual(
+      fallbackResponse.trace.filter((event) => event.type === "fallback"),
+      [
+        {
+          node: "react",
+          type: "fallback",
+          primaryModel: "first-primary",
+          fallbackModel: "first-reserve",
+          failureCategory: "primary_exhausted",
+        },
+      ],
+    );
+    assert.equal(
+      primaryResponse.trace.some((event) => event.type === "fallback"),
+      false,
+    );
+  } finally {
+    conversationStore.close();
+  }
+});
+
+test("production graph includes context and router fallbacks without changing answer provenance", async () => {
+  const conversationStore = new SqliteConversationStore(":memory:");
+  const conversationId = conversationStore.create();
+  for (let index = 0; index < 32; index += 1) {
+    conversationStore.append(
+      conversationId,
+      index % 2 === 0 ? "user" : "assistant",
+      `history-${index}`,
+    );
+  }
+  const graph = createProductionGraph({
+    conversationStore,
+    memoryStore: createMemoryStore(),
+    strategyRegistry: new Map([["react", strategy("react", [])]]),
+    summarizer: {
+      async summarize() {
+        return createResilientRunnable(
+          RunnableLambda.from(async () => {
+            throw Object.assign(new Error("summary provider detail"), {
+              status: 503,
+            });
+          }),
+          RunnableLambda.from(async () => ({
+            summary: "A concise summary.",
+            inputTokens: 4,
+          })),
+          { primaryModel: "summary-primary", fallbackModel: "summary-reserve" },
+        ).invoke("summarize");
+      },
+    },
+    routeClassifier: async (message) =>
+      createResilientRunnable(
+        RunnableLambda.from(async () => {
+          throw Object.assign(new Error("router provider detail"), {
+            status: 503,
+          });
+        }),
+        RunnableLambda.from(async () => ({
+          route: "react" as const,
+          reason: "Reserve routing decision.",
+        })),
+        { primaryModel: "router-primary", fallbackModel: "router-reserve" },
+      ).invoke(message),
+  });
+
+  try {
+    const response = await graph.invoke({
+      userId: "user-1",
+      message: "Check current status",
+      conversationId,
+    });
+
+    assert.deepEqual(
+      response.trace
+        .filter((event) => event.type === "fallback")
+        .map((event) => (event.type === "fallback" ? event.node : "")),
+      ["context", "router"],
+    );
+    assert.equal(response.metrics.modelUsed, "test-model");
   } finally {
     conversationStore.close();
   }

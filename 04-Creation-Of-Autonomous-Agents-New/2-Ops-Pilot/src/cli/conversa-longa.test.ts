@@ -10,6 +10,7 @@ function chatResponse(conversationId: string, promptTokens: number | null) {
     metrics: {
       llmCalls: 1,
       latencyMs: 1,
+      modelUsed: "test-model",
       historyMessages: 0,
       promptTokens,
       contextBreakdown: {

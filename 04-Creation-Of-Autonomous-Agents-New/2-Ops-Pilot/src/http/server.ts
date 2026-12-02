@@ -4,12 +4,13 @@ import { resolve } from "node:path";
 import express from "express";
 import type { ErrorRequestHandler, Express } from "express";
 import { z } from "zod";
+import { ModelUnavailableError } from "../agents/model.js";
 import {
   createAgentRegistry,
   createProductionGraph,
 } from "../agents/index.js";
 import { withReflection } from "../agents/reflection.js";
-import type { ReasoningStrategy } from "../agents/types.js";
+import type { FallbackTraceEvent, ReasoningStrategy } from "../agents/types.js";
 import type { RouteClassifier } from "../agents/production-graph.js";
 import { ConversationIdSchema } from "../store/conversation-store.js";
 import type { ConversationStore } from "../store/conversation-store.js";
@@ -48,6 +49,7 @@ export interface ChatServerOptions {
   reflect?: (strategy: ReasoningStrategy) => ReasoningStrategy;
   learningReflector?: LearningReflector;
   onLearningError?: (category: string) => void;
+  onLearningFallback?: (event: FallbackTraceEvent) => void;
   summarizer?: ConversationSummarizer;
   routeClassifier?: RouteClassifier;
 }
@@ -107,7 +109,12 @@ export function createApp(options: ChatServerOptions): Express {
     reflect,
     learningReflector:
       options.learningReflector ??
-      createLearningReflector({ memoryStore: options.memoryStore }),
+      createLearningReflector({
+        memoryStore: options.memoryStore,
+        ...(options.onLearningFallback
+          ? { onFallback: options.onLearningFallback }
+          : {}),
+      }),
     ...(options.onLearningError
       ? { onLearningError: options.onLearningError }
       : {}),
@@ -157,6 +164,13 @@ export function createApp(options: ChatServerOptions): Express {
       );
       response.status(200).json(result);
     } catch (error) {
+      if (error instanceof ModelUnavailableError) {
+        response.status(503).json({
+          error: "Models unavailable",
+          trace: error.trace,
+        });
+        return;
+      }
       if (error instanceof RequestTimeoutError) {
         response.status(504).json({ error: "Request timed out" });
         return;

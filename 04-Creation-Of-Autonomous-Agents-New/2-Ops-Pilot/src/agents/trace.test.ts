@@ -105,3 +105,31 @@ test("trace schema and formatter handle summary refresh events without summary c
     }),
   );
 });
+
+test("fallback trace events identify the model transition without exposing errors", () => {
+  const event = {
+    node: "router",
+    type: "fallback",
+    primaryModel: "primary-model",
+    fallbackModel: "reserve-model",
+    failureCategory: "primary_exhausted",
+  } as const;
+
+  assert.deepEqual(TraceEventSchema.parse(event), event);
+  assert.equal(
+    formatTrace([event]),
+    "[01] FALLBACK [router] primary-model -> reserve-model (primary_exhausted)",
+  );
+  assert.throws(() =>
+    TraceEventSchema.parse({
+      ...event,
+      providerError: "raw response",
+    }),
+  );
+  assert.throws(() =>
+    TraceEventSchema.parse({
+      ...event,
+      fallbackModel: " ",
+    }),
+  );
+});

@@ -1,7 +1,7 @@
 import { AIMessage, HumanMessage, SystemMessage } from "@langchain/core/messages";
 import type { BaseMessage } from "@langchain/core/messages";
 import { z } from "zod";
-import { createModel } from "../agents/model.js";
+import { createModel, withModelNode } from "../agents/model.js";
 import type { ConversationMessage } from "../store/conversation-store.js";
 
 export const SUMMARIZER_PROMPT = `Resuma o trecho de conversa em no máximo 150 tokens, preservando
@@ -69,11 +69,13 @@ export function formatConversationSummaryInput(
 async function invokeSummaryModel(
   messages: readonly BaseMessage[],
 ): Promise<unknown> {
-  const model = createModel().withStructuredOutput(
-    ConversationSummaryOutputSchema,
-    { includeRaw: true },
-  );
-  return model.invoke([...messages]);
+  return withModelNode("context", () => {
+    const model = createModel().withStructuredOutput(
+      ConversationSummaryOutputSchema,
+      { includeRaw: true },
+    );
+    return model.invoke([...messages]);
+  });
 }
 
 export function createConversationSummarizer(

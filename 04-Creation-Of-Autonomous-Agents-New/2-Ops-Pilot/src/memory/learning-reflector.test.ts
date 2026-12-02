@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { RunnableLambda } from "@langchain/core/runnables";
+import { createResilientRunnable } from "../agents/model.js";
 import { createLearningReflector } from "./learning-reflector.js";
 
 test("learning reflector remembers only a validated durable fact for its user", async () => {
@@ -94,4 +96,52 @@ test("learning reflector rejects credential-like source messages and candidate f
     await reflector.learn("user-1", message);
     assert.equal(saves, 0);
   }
+});
+
+test("learning fallback diagnostics are sanitized and delivered out of band", async () => {
+  const saved: Array<{ userId: string; fact: string }> = [];
+  const diagnostics: unknown[] = [];
+  let primaryCalls = 0;
+  const assess = async () =>
+    createResilientRunnable(
+      RunnableLambda.from(async () => {
+        primaryCalls += 1;
+        throw Object.assign(new Error("provider body must not escape"), {
+          status: 503,
+        });
+      }),
+      RunnableLambda.from(async () => ({
+        hasLearning: true,
+        fact: "Prefers concise summaries.",
+      })),
+      { primaryModel: "primary-id", fallbackModel: "reserve-id" },
+    ).invoke("latest message");
+  const reflector = createLearningReflector({
+    memoryStore: {
+      async remember(userId, fact) {
+        saved.push({ userId, fact });
+      },
+    },
+    assess,
+    onFallback(event) {
+      diagnostics.push(event);
+    },
+  });
+
+  await reflector.learn("user-1", "I prefer concise summaries.");
+
+  assert.equal(primaryCalls, 3);
+  assert.deepEqual(saved, [
+    { userId: "user-1", fact: "Prefers concise summaries." },
+  ]);
+  assert.deepEqual(diagnostics, [
+    {
+      node: "learning",
+      type: "fallback",
+      primaryModel: "primary-id",
+      fallbackModel: "reserve-id",
+      failureCategory: "primary_exhausted",
+    },
+  ]);
+  assert.doesNotMatch(JSON.stringify(diagnostics), /provider body/);
 });

@@ -12,7 +12,7 @@
 
 **Purpose**: Clarify the existing optional reserve-model configuration without changing dependencies.
 
-- [ ] T001 Document `OPENROUTER_MODEL_FALLBACK` as optional and sharing `OPENROUTER_API_KEY` in `.env.example`, preserving the existing example model identifier.
+- [x] T001 Document `OPENROUTER_MODEL_FALLBACK` as optional and sharing `OPENROUTER_API_KEY` in `.env.example`, preserving the existing example model identifier.
 
 ---
 
@@ -20,8 +20,8 @@
 
 **Purpose**: Add the shared schemas needed by the model factory, strategies, and HTTP response.
 
-- [ ] T002 Add schema tests in `src/agents/trace.test.ts` and `src/services/chat-service.test.ts` for a fallback event with non-empty `node`, `primaryModel`, and `fallbackModel`, literal `type: "fallback"` and `failureCategory: "primary_exhausted"`, plus a successful chat response requiring non-empty `metrics.modelUsed`.
-- [ ] T003 Implement the fallback event in `src/agents/types.ts` and the response metric in `src/services/chat-service.ts`; keep strategy-level `modelUsed` optional, require it on `ChatResponse`, and reject extra/raw provider-error fields.
+- [x] T002 Add schema tests in `src/agents/trace.test.ts` and `src/services/chat-service.test.ts` for a fallback event with non-empty `node`, `primaryModel`, and `fallbackModel`, literal `type: "fallback"` and `failureCategory: "primary_exhausted"`, its safe formatter output, and a successful chat response requiring non-empty `metrics.modelUsed`.
+- [x] T003 Implement the fallback event and formatter in `src/agents/types.ts` and `src/agents/trace.ts`, and the response metric in `src/services/chat-service.ts`; keep strategy-level `modelUsed` optional, require it on `ChatResponse`, and reject extra/raw provider-error fields.
 
 **Checkpoint**: Shared response and trace schemas are ready before story implementation.
 
@@ -35,15 +35,15 @@
 
 ### Tests for User Story 1
 
-- [ ] T004 [P] [US1] Add model-factory tests in `src/agents/model.test.ts` for primary success, transient retry recovery, three total primary attempts, reserve success after exhaustion, one reserve attempt, absent reserve, and non-transient errors bypassing retry/fallback.
-- [ ] T005 [P] [US1] Add strategy tests in `src/agents/strategies.test.ts` proving `metrics.modelUsed` identifies the model that generated the final answer, including when a later critic/model call uses a different branch.
-- [ ] T006 [P] [US1] Add production-graph tests in `src/agents/production-graph.test.ts` for successful fallback trace attribution and final `metrics.modelUsed` in the `ChatResponse`.
+- [x] T004 [P] [US1] Add model-factory tests in `src/agents/model.test.ts` for primary success, transient retry recovery, three total primary attempts, reserve success after exhaustion, one reserve attempt, absent reserve, and non-transient errors bypassing retry/fallback.
+- [x] T005 [P] [US1] Add strategy tests in `src/agents/strategies.test.ts` proving `metrics.modelUsed` identifies the model that generated the final answer, including when a later critic/model call uses a different branch.
+- [x] T006 [P] [US1] Add production-graph tests in `src/agents/production-graph.test.ts` for successful fallback trace attribution and final `metrics.modelUsed` in the `ChatResponse`.
 
 ### Implementation for User Story 1
 
-- [ ] T007 [US1] Extend `src/agents/model.ts` to validate required non-empty `OPENROUTER_MODEL` and `OPENROUTER_API_KEY`, accept optional non-empty `OPENROUTER_MODEL_FALLBACK`, compose the primary with `.withRetry({ stopAfterAttempt: 3 })` before `.withFallbacks([reserve])`, use a typed adapter so only transient failures reach that chain, and preserve plain and structured-output callers.
-- [ ] T008 [US1] Propagate the actual answer-producing model through ReAct, plan-and-execute, and reflection results in `src/agents/react.ts`, `src/agents/plan-and-execute.ts`, and `src/agents/reflection.ts`.
-- [ ] T009 [US1] Aggregate context/router fallback events and the strategy's final-answer model into the response in `src/agents/production-graph.ts` and `src/services/conversation-summarizer.ts`, without counting summary/router models as `metrics.modelUsed`.
+- [x] T007 [US1] Extend `src/agents/model.ts` to validate required non-empty `OPENROUTER_MODEL` and `OPENROUTER_API_KEY`, accept optional non-empty `OPENROUTER_MODEL_FALLBACK`, compose the primary with `.withRetry({ stopAfterAttempt: 3 })` before `.withFallbacks([reserve])`, use a typed adapter so only transient failures reach that chain, and preserve plain and structured-output callers.
+- [x] T008 [US1] Propagate the actual answer-producing model through ReAct, plan-and-execute, and reflection results in `src/agents/react.ts`, `src/agents/plan-and-execute.ts`, and `src/agents/reflection.ts`.
+- [x] T009 [US1] Aggregate context/router fallback events and the strategy's final-answer model into the response in `src/agents/production-graph.ts` and `src/services/conversation-summarizer.ts`, without counting summary/router models as `metrics.modelUsed`.
 
 **Checkpoint**: A successful chat uses the primary or reserve as appropriate, includes the correct answer and `metrics.modelUsed`, and contains no fallback event when the primary succeeds.
 
@@ -57,11 +57,11 @@
 
 ### Tests for User Story 2
 
-- [ ] T010 [US2] Add HTTP tests in `src/http/server.test.ts` for 503 after total model failure with and without a reserve, absence of `answer`/`metrics`/`modelUsed`, secret-free diagnostics, and unchanged handling of invalid requests and operational-tool failures.
+- [x] T010 [US2] Add HTTP tests in `src/http/server.test.ts` for 503 after total model failure with and without a reserve, absence of `answer`/`metrics`/`modelUsed`, secret-free diagnostics, and unchanged handling of invalid requests and operational-tool failures.
 
 ### Implementation for User Story 2
 
-- [ ] T011 [US2] Add `ModelUnavailableError` carrying only sanitized fallback events in `src/agents/model.ts` and map only that error to `{ error: "Models unavailable", trace }` with status 503 in `src/http/server.ts`; preserve all existing non-model error mappings.
+- [x] T011 [US2] Add `ModelUnavailableError` carrying only sanitized fallback events in `src/agents/model.ts` and map only that error to `{ error: "Models unavailable", trace }` with status 503 in `src/http/server.ts`; preserve all existing non-model error mappings.
 
 **Checkpoint**: Total model exhaustion is distinguishable from invalid requests, timeouts, unknown conversations, and operational-tool failures.
 
@@ -75,13 +75,13 @@
 
 ### Tests for User Story 3
 
-- [ ] T012 [P] [US3] Extend multi-call and concurrency coverage in `src/agents/production-graph.test.ts` to assert every fallback transition is traced at its originating node and the answer model is reported even when later calls use another model.
-- [ ] T013 [P] [US3] Add tests in `src/memory/learning-reflector.test.ts` proving reserve diagnostics are delivered out-of-band while learning remains asynchronous and non-fatal and does not alter the chat trace.
+- [x] T012 [P] [US3] Extend multi-call and concurrency coverage in `src/agents/production-graph.test.ts` to assert every fallback transition is traced at its originating node and the answer model is reported even when later calls use another model.
+- [x] T013 [P] [US3] Add tests in `src/memory/learning-reflector.test.ts` proving reserve diagnostics are delivered out-of-band while learning remains asynchronous and non-fatal and does not alter the chat trace.
 
 ### Implementation for User Story 3
 
-- [ ] T014 [P] [US3] Use invocation-local telemetry across `src/agents/model.ts`, `src/agents/production-graph.ts`, `src/agents/react.ts`, `src/agents/plan-and-execute.ts`, `src/agents/reflection.ts`, and `src/services/conversation-summarizer.ts` to record every reserve activation exactly once with the actual graph node and avoid shared mutable request state.
-- [ ] T015 [P] [US3] Add a sanitized out-of-band fallback diagnostic callback to `src/memory/learning-reflector.ts` and wire it through `src/http/server.ts` without awaiting learning or adding its event to the returned `ChatResponse`.
+- [x] T014 [P] [US3] Use invocation-local telemetry across `src/agents/model.ts`, `src/agents/production-graph.ts`, `src/agents/react.ts`, `src/agents/plan-and-execute.ts`, `src/agents/reflection.ts`, and `src/services/conversation-summarizer.ts` to record every reserve activation exactly once with the actual graph node and avoid shared mutable request state.
+- [x] T015 [P] [US3] Add a sanitized out-of-band fallback diagnostic callback to `src/memory/learning-reflector.ts` and wire it through `src/http/server.ts` without awaiting learning or adding its event to the returned `ChatResponse`.
 
 **Checkpoint**: Multi-model requests expose every response-path transition while model identity remains tied to the final answer; detached learning remains isolated from the response.
 
@@ -91,8 +91,8 @@
 
 **Purpose**: Keep the public contract and validation guide aligned with the implementation.
 
-- [ ] T016 Update `specs/014-model-resilience/contracts/chat.md` and `specs/014-model-resilience/quickstart.md` to match the final response schemas, environment names, and deterministic scenarios.
-- [ ] T017 Run `npm test` and `npm run typecheck` from `package.json`; resolve any regressions in the touched source and test files.
+- [x] T016 Update `specs/014-model-resilience/contracts/chat.md` and `specs/014-model-resilience/quickstart.md` to match the final response schemas, environment names, and deterministic scenarios.
+- [x] T017 Run `npm test` and `npm run typecheck` from `package.json`; resolve any regressions in the touched source and test files.
 
 ---
 

@@ -15,11 +15,38 @@ import type {
 import type { Memory, MemoryStore } from "../memory/memory-store.js";
 import type { ReasoningStrategy } from "../agents/types.js";
 import {
+  ChatResponseSchema,
   composeReasoningStrategy,
-  createChatService,
+  createChatService as createChatServiceCore,
 } from "./chat-service.js";
 import type { ChatStrategy } from "./chat-service.js";
 import type { ConversationSummarizer } from "./conversation-summarizer.js";
+
+function createChatService(
+  ...args: Parameters<typeof createChatServiceCore>
+) {
+  const service = createChatServiceCore(...args);
+  return {
+    runChat(input: Parameters<typeof service.runChat>[0]) {
+      const strategy = input.strategy;
+      return service.runChat({
+        ...input,
+        strategy: {
+          async run(strategyInput) {
+            const result = await strategy.run(strategyInput);
+            return {
+              ...result,
+              metrics: {
+                ...result.metrics,
+                modelUsed: result.metrics.modelUsed ?? "test-model",
+              },
+            };
+          },
+        },
+      });
+    },
+  };
+}
 
 class FakeConversationStore implements ConversationStore {
   readonly messages: ConversationMessage[] = [];
@@ -143,6 +170,7 @@ function measuredStrategy(
         metrics: {
           llmCalls: 1,
           latencyMs: 1,
+          modelUsed: "test-model",
           ...aggregateContextMetrics([
             { inputTokens, sources: contextSources },
           ]),
@@ -151,6 +179,35 @@ function measuredStrategy(
     },
   });
 }
+
+test("successful chat responses require a non-empty modelUsed metric", () => {
+  const response = {
+    answer: "Answer",
+    trace: [],
+    conversationId: "conv-test",
+    metrics: {
+      llmCalls: 1,
+      latencyMs: 1,
+      ...emptyContextMetrics(),
+      historyMessages: 0,
+    },
+  };
+
+  assert.throws(() => ChatResponseSchema.parse(response));
+  assert.equal(
+    ChatResponseSchema.parse({
+      ...response,
+      metrics: { ...response.metrics, modelUsed: "reserve-model" },
+    }).metrics.modelUsed,
+    "reserve-model",
+  );
+  assert.throws(() =>
+    ChatResponseSchema.parse({
+      ...response,
+      metrics: { ...response.metrics, modelUsed: " " },
+    }),
+  );
+});
 
 test("chat service creates an ID and appends the user before invoking the strategy", async () => {
   const store = new FakeConversationStore();

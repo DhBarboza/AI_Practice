@@ -1,10 +1,17 @@
 import { z } from "zod";
 import { ReasoningResultSchema } from "../agents/types.js";
 import type {
+  FallbackTraceEvent,
   ReasoningResult,
   ReasoningStrategy,
   TraceEvent,
 } from "../agents/types.js";
+import {
+  getModelTelemetry,
+  runWithIsolatedModelTelemetry,
+  runWithModelTelemetry,
+  withModelNode,
+} from "../agents/model.js";
 import {
   aggregateContextMetrics,
   combineContextMetrics,
@@ -92,6 +99,7 @@ export const ChatResponseSchema = ReasoningResultSchema.extend({
   conversationId: ConversationIdSchema,
   metrics: ReasoningResultSchema.shape.metrics.extend({
     historyMessages: z.number().int().nonnegative().max(MAX_HISTORY_MESSAGES),
+    modelUsed: z.string().trim().min(1),
   }),
 }).strict();
 
@@ -102,6 +110,32 @@ export class UnknownConversationError extends Error {
     super(`Unknown conversation: ${conversationId}`);
     this.name = "UnknownConversationError";
   }
+}
+
+function appendMissingFallbackEvents(
+  trace: readonly TraceEvent[],
+  events: readonly FallbackTraceEvent[],
+): TraceEvent[] {
+  const keyOf = (event: FallbackTraceEvent) =>
+    `${event.node}\0${event.primaryModel}\0${event.fallbackModel}\0${event.failureCategory}`;
+  const existingCounts = new Map<string, number>();
+  for (const event of trace) {
+    if (event.type !== "fallback") continue;
+    const key = keyOf(event);
+    existingCounts.set(key, (existingCounts.get(key) ?? 0) + 1);
+  }
+
+  const additions: FallbackTraceEvent[] = [];
+  for (const event of events) {
+    const key = keyOf(event);
+    const existing = existingCounts.get(key) ?? 0;
+    if (existing > 0) {
+      existingCounts.set(key, existing - 1);
+    } else {
+      additions.push(event);
+    }
+  }
+  return [...trace, ...additions];
 }
 
 export interface ComposeReasoningStrategyOptions {
@@ -170,6 +204,7 @@ export function createChatService(
 
   return {
     async runChat(input): Promise<ChatResponse> {
+      const { result: response } = await runWithModelTelemetry(async () => {
       const userId = MemoryUserIdSchema.parse(input.userId);
       const isNewConversation = input.conversationId === undefined;
       const conversationId = isNewConversation
@@ -198,7 +233,9 @@ export function createChatService(
           messages: pendingHistory,
         };
         const generated = ConversationSummaryResultSchema.parse(
-          await summarizer.summarize(summaryInput),
+          await withModelNode("context", () =>
+            summarizer.summarize(summaryInput),
+          ),
         );
         const coveredMessage = pendingHistory[pendingHistory.length - 1];
         if (!coveredMessage) {
@@ -252,13 +289,15 @@ export function createChatService(
         }),
       );
       conversations.append(conversationId, "user", input.message);
-      const rawResult = await input.strategy.run({
-        userId,
-        message: input.message,
-        summary: summary?.summary ?? null,
-        history,
-        memories: scoredMemories,
-      });
+      const rawResult = await withModelNode("strategy", () =>
+        input.strategy.run({
+          userId,
+          message: input.message,
+          summary: summary?.summary ?? null,
+          history,
+          memories: scoredMemories,
+        }),
+      );
       const rawRetained =
         typeof rawResult === "object" &&
         rawResult !== null &&
@@ -288,20 +327,30 @@ export function createChatService(
 
       const response = ChatResponseSchema.parse({
         ...result,
-        trace: summarizeEvent ? [summarizeEvent, ...result.trace] : result.trace,
+        trace: appendMissingFallbackEvents(
+          summarizeEvent ? [summarizeEvent, ...result.trace] : result.trace,
+          getModelTelemetry()?.fallbackEvents ?? [],
+        ),
         conversationId,
         metrics: {
           ...combinedContextMetrics,
           llmCalls: result.metrics.llmCalls + (summaryMetrics ? 1 : 0),
           latencyMs: result.metrics.latencyMs,
           historyMessages: retainedHistoryCount,
+          ...(result.metrics.modelUsed
+            ? { modelUsed: result.metrics.modelUsed }
+            : {}),
         },
       });
 
       const learningReflector = options.learningReflector;
       if (learningReflector) {
         void Promise.resolve()
-          .then(() => learningReflector.learn(userId, input.message))
+          .then(() =>
+            runWithIsolatedModelTelemetry(() =>
+              learningReflector.learn(userId, input.message),
+            ),
+          )
           .catch((error: unknown) => {
             const category =
               error instanceof z.ZodError ? "ValidationError" : "LearningError";
@@ -313,6 +362,8 @@ export function createChatService(
           });
       }
 
+      return response;
+      });
       return response;
     },
   };

@@ -16,11 +16,11 @@ npm run typecheck
 ## Expected scenarios
 
 1. A successful primary call returns a `ChatResponse` with the primary configured identifier in `metrics.modelUsed` and no fallback event.
-2. A primary that fails once and then succeeds uses only the primary; the reserve is not called.
-3. An exhausted primary followed by a successful reserve returns the reserve answer, a `"fallback"` trace event attributed to its graph node, and the reserve identifier in `metrics.modelUsed`.
-4. An absent reserve does not cause an additional attempt; after primary exhaustion, `/chat` returns 503.
-5. If both configured branches fail, `/chat` returns only the stable sanitized 503 error shape and fallback diagnostics. It has no answer or metrics.
-6. Invalid request/configuration and operational-tool failures retain their existing handling and are not reported as exhausted model availability.
-7. Concurrent requests do not share model identity or fallback events. Detached learning remains asynchronous and emits diagnostics out-of-band from the chat response.
+2. A transient primary failure followed by recovery within three total attempts uses only the primary; the reserve is not called.
+3. After three transient primary failures, the reserve is attempted once. Success returns its answer, a `"fallback"` event attributed to the originating graph node, and the reserve identifier in `metrics.modelUsed`.
+4. An absent reserve causes no reserve invocation; after three transient primary failures, `/chat` returns 503 with an empty fallback trace.
+5. If the primary and reserve both fail transiently, `/chat` returns only the stable sanitized 503 error shape and fallback diagnostics. It has no answer or metrics.
+6. Permanent configuration/request errors and operational-tool failures do not activate or masquerade as model-availability fallback; existing HTTP handling remains unchanged.
+7. Concurrent requests do not share model identity or fallback events. Detached learning remains asynchronous and sends sanitized diagnostics out-of-band from the chat response.
 
 For deployment configuration, `OPENROUTER_MODEL_FALLBACK` is optional and uses the existing `OPENROUTER_API_KEY`; see `.env.example`. The HTTP request contract is documented in [contracts/chat.md](./contracts/chat.md).

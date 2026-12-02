@@ -223,6 +223,9 @@ export function withReflection(
             metrics: {
               llmCalls,
               latencyMs: Math.max(0, performance.now() - startedAt),
+              ...(candidate.metrics.modelUsed
+                ? { modelUsed: candidate.metrics.modelUsed }
+                : {}),
               ...combineContextMetrics(contextMetrics),
             },
           });

@@ -1,11 +1,20 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import test from "node:test";
+import { RunnableLambda } from "@langchain/core/runnables";
 import {
   aggregateContextMetrics,
   emptyContextMetrics,
   estimateTokens,
 } from "../context/tokens.js";
+import {
+  FallbackTraceEventSchema,
+} from "../agents/types.js";
+import type { FallbackTraceEvent } from "../agents/types.js";
+import {
+  createResilientRunnable,
+  ModelUnavailableError,
+} from "../agents/model.js";
 import { createApp } from "./server.js";
 import type { ReasoningStrategy } from "../agents/types.js";
 import type { ChatServerOptions } from "./server.js";
@@ -14,6 +23,8 @@ import { SqliteOpsStore } from "../store/sqlite-ops-store.js";
 import type { ConversationStore } from "../store/conversation-store.js";
 import { SqliteConversationStore } from "../store/sqlite-conversation-store.js";
 import type { MemoryStore } from "../memory/memory-store.js";
+import { createLearningReflector } from "../memory/learning-reflector.js";
+import { createPlanAndExecuteStrategy } from "../agents/plan-and-execute.js";
 
 type TestChatServerOptions = Omit<
   ChatServerOptions,
@@ -31,7 +42,19 @@ function fakeStrategy(
     metrics: { llmCalls: 1, latencyMs: 2, ...emptyContextMetrics() },
   }),
 ): ReasoningStrategy {
-  return { name, run };
+  return {
+    name,
+    async run(input) {
+      const result = await run(input);
+      return {
+        ...result,
+        metrics: {
+          ...result.metrics,
+          modelUsed: result.metrics.modelUsed ?? "test-model",
+        },
+      };
+    },
+  };
 }
 
 async function withServer(
@@ -91,6 +114,107 @@ test("POST /chat returns a conversation ID and resumes the saved history", async
       trace: [],
       metrics: { llmCalls: 1, latencyMs: 2, ...emptyContextMetrics() },
     };
+  });
+
+  test("POST /chat returns sanitized 503 responses with only fallback diagnostics", async () => {
+    const fallbackEvent = FallbackTraceEventSchema.parse({
+      node: "react",
+      type: "fallback",
+      primaryModel: "primary-id",
+      fallbackModel: "reserve-id",
+      failureCategory: "primary_exhausted",
+    });
+
+    test("POST /chat excludes detached learning fallback diagnostics from its trace", async () => {
+      let resolveDiagnostic!: (event: FallbackTraceEvent) => void;
+      const diagnosticReady = new Promise<FallbackTraceEvent>((resolve) => {
+        resolveDiagnostic = resolve;
+      });
+      let primaryCalls = 0;
+      const learningReflector = createLearningReflector({
+        memoryStore: { async remember() {} },
+        assess: async () =>
+          createResilientRunnable(
+            RunnableLambda.from(async () => {
+              primaryCalls += 1;
+              throw Object.assign(new Error("provider body must stay private"), {
+                status: 503,
+              });
+            }),
+            RunnableLambda.from(async () => ({
+              hasLearning: false,
+              fact: null,
+            })),
+            { primaryModel: "learning-primary", fallbackModel: "learning-reserve" },
+          ).invoke("latest message"),
+        onFallback(event) {
+          resolveDiagnostic(event);
+        },
+      });
+
+      await withServer(
+        {
+          registry: new Map([["react", fakeStrategy("react")]]),
+          learningReflector,
+        },
+        async (baseUrl) => {
+          const response = await fetch(`${baseUrl}/chat`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              userId: "user-1",
+              message: "Check service status",
+            }),
+          });
+          const payload = (await response.json()) as {
+            trace: Array<{ type: string }>;
+          };
+          const diagnostic = await diagnosticReady;
+
+          assert.equal(response.status, 200);
+          assert.equal(primaryCalls, 3);
+          assert.equal(payload.trace.some((event) => event.type === "fallback"), false);
+          assert.deepEqual(diagnostic, {
+            node: "learning",
+            type: "fallback",
+            primaryModel: "learning-primary",
+            fallbackModel: "learning-reserve",
+            failureCategory: "primary_exhausted",
+          });
+        },
+      );
+    });
+
+    for (const trace of [[], [fallbackEvent]]) {
+      const strategy = fakeStrategy("react", async () => {
+        throw new ModelUnavailableError(trace);
+      });
+
+      await withServer(
+        { registry: new Map([["react", strategy]]) },
+        async (baseUrl) => {
+          const response = await fetch(`${baseUrl}/chat`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              userId: "user-1",
+              message: "Check service status",
+            }),
+          });
+          const payload = (await response.json()) as Record<string, unknown>;
+
+          assert.equal(response.status, 503);
+          assert.deepEqual(payload, {
+            error: "Models unavailable",
+            trace,
+          });
+          assert.equal("answer" in payload, false);
+          assert.equal("metrics" in payload, false);
+          assert.equal("modelUsed" in payload, false);
+          assert.doesNotMatch(JSON.stringify(payload), /api-key-secret|raw provider body/);
+        },
+      );
+    }
   });
   const conversationStore = new SqliteConversationStore(":memory:");
 
@@ -363,6 +487,7 @@ test("POST /chat dynamically routes and returns its result with conversation met
       metrics: {
         llmCalls: 3,
         latencyMs: 5,
+        modelUsed: "test-model",
         historyMessages: 0,
         ...emptyContextMetrics(),
       },
@@ -405,6 +530,7 @@ test("POST /chat returns actual usage separately from estimated source counts", 
     assert.deepEqual(result.metrics, {
       llmCalls: 2,
       latencyMs: 1,
+      modelUsed: "test-model",
       historyMessages: 0,
       promptTokens: 13,
       contextBreakdown: {
@@ -750,4 +876,61 @@ test("POST /chat returns 500 for strategy failures without leaking the error", a
     assert.equal(response.status, 500);
     assert.deepEqual(await response.json(), { error: "Internal server error" });
   });
+});
+
+test("POST /chat preserves operational-tool failure handling instead of returning 503", async () => {
+  const plan = createPlanAndExecuteStrategy({
+    createEngine: () => ({
+      async plan() {
+        return { steps: ["Check service status"] };
+      },
+      async execute() {
+        throw new Error("Operational tool details.");
+      },
+      async replan() {
+        return {
+          decision: "finish",
+          answer: "The requested check could not be completed.",
+        };
+      },
+    }),
+  });
+  const strategy = fakeStrategy("plan-and-execute", async ({ input }) =>
+    plan.run({ input, maxIterations: 1 }),
+  );
+
+  await withServer(
+    {
+      registry: new Map([["plan-and-execute", strategy]]),
+      routeClassifier: async () => ({
+        route: "plan-and-execute",
+        reason: "The request requires an operational check.",
+      }),
+    },
+    async (baseUrl) => {
+      const response = await fetch(`${baseUrl}/chat`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          userId: "user-1",
+          message: "Check service status",
+        }),
+      });
+      const payload = (await response.json()) as {
+        answer: string;
+        trace: Array<{ type: string; content?: string }>;
+      };
+
+      assert.equal(response.status, 200);
+      assert.match(payload.answer, /Some requested actions failed/);
+      assert.ok(
+        payload.trace.some(
+          (event) =>
+            event.type === "observation" &&
+            event.content?.includes("Operational tool details"),
+        ),
+      );
+      assert.equal(payload.trace.some((event) => event.type === "fallback"), false);
+    },
+  );
 });

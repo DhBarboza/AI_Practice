@@ -6,7 +6,7 @@ The request schema and existing successful response fields remain unchanged.
 
 ### `200 OK`
 
-The `ChatResponse` includes `metrics.modelUsed`, the configured model identifier that generated the final answer. The `trace` may include one `"fallback"` event for each reserve activation in the user-facing response path:
+The `ChatResponse` includes a non-empty `metrics.modelUsed` with the configured model identifier that generated the final answer. Router, summary, critic, and other later model calls do not overwrite this metric. The `trace` includes one `"fallback"` event for each reserve activation in the user-facing response path:
 
 ```json
 {
@@ -18,7 +18,7 @@ The `ChatResponse` includes `metrics.modelUsed`, the configured model identifier
 }
 ```
 
-The `node` is the actual graph node that made the model call. Successful primary calls do not add fallback events. `OPENROUTER_MODEL_FALLBACK` is optional; when absent, the primary is used alone.
+The event has a strict schema: `failureCategory` is `"primary_exhausted"`, and no raw provider errors or credentials are included. The `node` is the actual graph node that made the model call. Successful primary calls do not add fallback events. `OPENROUTER_MODEL_FALLBACK` is optional; when absent, the primary is used alone.
 
 ### `503 Service Unavailable`
 

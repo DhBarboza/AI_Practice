@@ -2681,7 +2681,31 @@ export function createModel() {
 #### Outputs:
 
 ```md
+**Modificados:**
 
+- 2-Ops-Pilot/.env.example
+- 2-Ops-Pilot/specs/014-model-resilience/contracts/chat.md
+- 2-Ops-Pilot/specs/014-model-resilience/quickstart.md
+- 2-Ops-Pilot/specs/014-model-resilience/tasks.md
+- 2-Ops-Pilot/src/agents/model.test.ts
+- 2-Ops-Pilot/src/agents/model.ts
+- 2-Ops-Pilot/src/agents/plan-and-execute.ts
+- 2-Ops-Pilot/src/agents/production-graph.test.ts
+- 2-Ops-Pilot/src/agents/production-graph.ts
+- 2-Ops-Pilot/src/agents/react.ts
+- 2-Ops-Pilot/src/agents/reflection.ts
+- 2-Ops-Pilot/src/agents/strategies.test.ts
+- 2-Ops-Pilot/src/agents/trace.test.ts
+- 2-Ops-Pilot/src/agents/trace.ts
+- 2-Ops-Pilot/src/agents/types.ts
+- 2-Ops-Pilot/src/cli/conversa-longa.test.ts
+- 2-Ops-Pilot/src/http/server.test.ts
+- 2-Ops-Pilot/src/http/server.ts
+- 2-Ops-Pilot/src/memory/learning-reflector.test.ts
+- 2-Ops-Pilot/src/memory/learning-reflector.ts
+- 2-Ops-Pilot/src/services/chat-service.test.ts
+- 2-Ops-Pilot/src/services/chat-service.ts
+- 2-Ops-Pilot/src/services/conversation-summarizer.ts
 ```
 
 ## CRIANDO ESTRATÉGIAS DE OBSERVABILIDADE

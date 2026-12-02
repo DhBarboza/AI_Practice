@@ -9,7 +9,11 @@ import type {
   ContextSourceTexts,
   UsageObservation,
 } from "../context/tokens.js";
-import { createModel } from "./model.js";
+import {
+  createModel,
+  getModelUsageCheckpoint,
+  getModelUsedSince,
+} from "./model.js";
 import { ProviderSchema } from "./provider-status.js";
 import { MemoryOpsStore } from "./store.js";
 import type { OpsStore } from "./store.js";
@@ -20,6 +24,10 @@ import {
 import type { ChatMemoryContext } from "./tools.js";
 import type { MemoryStore } from "../memory/memory-store.js";
 import { contextSourcesForInput } from "./helpers.js";
+import {
+  ModelInvocationError,
+  ModelUnavailableError,
+} from "./model.js";
 import { assertValidReasoningInput, ReasoningResultSchema } from "./types.js";
 import type {
   ReasoningInput,
@@ -375,12 +383,15 @@ export function createPlanAndExecuteStrategy(
         iterations: Annotation<number>(),
         maxIterations: Annotation<number>(),
         answer: Annotation<string>(),
+        answerModelUsed: Annotation<string | undefined>(),
         failures: Annotation<string[]>(),
       });
 
       const graph = new StateGraph(PlanState)
         .addNode("planner", async (state) => {
+          const modelUsageCheckpoint = getModelUsageCheckpoint();
           const proposed = await engine.plan(state.input);
+          const plannerModel = getModelUsedSince(modelUsageCheckpoint);
           const steps = proposed.steps.slice(0, state.maxIterations);
           const trace: TraceEvent[] = [...state.trace];
           let answer = "";
@@ -404,6 +415,10 @@ export function createPlanAndExecuteStrategy(
             plan: steps,
             trace,
             answer,
+            answerModelUsed:
+              steps.length === 0
+                ? (plannerModel ?? state.answerModelUsed)
+                : state.answerModelUsed,
             llmCalls: state.llmCalls + 1,
           };
         })
@@ -415,16 +430,25 @@ export function createPlanAndExecuteStrategy(
           let args: Record<string, unknown> = { step };
           let observation: string;
           let failures = state.failures;
+          let executorModel: string | undefined;
 
           try {
+            const modelUsageCheckpoint = getModelUsageCheckpoint();
             const execution = await engine.execute(step, {
               input: state.input,
               done: state.done,
             });
+            executorModel = getModelUsedSince(modelUsageCheckpoint);
             tool = execution.tool;
             args = execution.args;
             observation = observationText(execution.output);
           } catch (error) {
+            if (
+              error instanceof ModelUnavailableError ||
+              error instanceof ModelInvocationError
+            ) {
+              throw error;
+            }
             const message = errorText(error);
             if (error instanceof ToolExecutionError) {
               tool = error.tool;
@@ -454,10 +478,15 @@ export function createPlanAndExecuteStrategy(
             iterations: state.iterations + 1,
             failures,
             answer,
+            answerModelUsed:
+              !enableReplanning && remainingPlan.length === 0
+                ? (executorModel ?? state.answerModelUsed)
+                : state.answerModelUsed,
             llmCalls: state.llmCalls + 1,
           };
         })
         .addNode("replanner", async (state) => {
+          const modelUsageCheckpoint = getModelUsageCheckpoint();
           const remainingCapacity = Math.max(
             0,
             state.maxIterations - state.iterations,
@@ -473,6 +502,7 @@ export function createPlanAndExecuteStrategy(
               `or decision=finish to stop. If finishing, include a final answer.`,
             operationalToolContext,
           );
+          const replannerModel = getModelUsedSince(modelUsageCheckpoint);
           const proposedSteps =
             reviewed.decision === "continue"
               ? state.plan
@@ -505,6 +535,7 @@ export function createPlanAndExecuteStrategy(
             return {
               plan: steps,
               answer: truthfulAnswer,
+              answerModelUsed: replannerModel ?? state.answerModelUsed,
               trace,
               llmCalls: state.llmCalls + 1,
             };
@@ -549,6 +580,7 @@ export function createPlanAndExecuteStrategy(
           iterations: 0,
           maxIterations: actionLimit,
           answer: "",
+          answerModelUsed: undefined,
           failures: [],
         },
         { recursionLimit: 3 * actionLimit + 4 },
@@ -571,6 +603,9 @@ export function createPlanAndExecuteStrategy(
         metrics: {
           llmCalls: result.llmCalls,
           latencyMs: Math.max(0, performance.now() - startedAt),
+          ...(result.answerModelUsed
+            ? { modelUsed: result.answerModelUsed }
+            : {}),
           ...aggregateContextMetrics(allUsageObservations),
         },
       });

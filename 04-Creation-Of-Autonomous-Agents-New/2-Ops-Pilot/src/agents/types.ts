@@ -121,6 +121,16 @@ const SummarizeTraceEventSchema = BaseTraceEventSchema
   })
   .strict();
 
+export const FallbackTraceEventSchema = BaseTraceEventSchema
+  .extend({
+    type: z.literal("fallback"),
+    primaryModel: z.string().trim().min(1),
+    fallbackModel: z.string().trim().min(1),
+    failureCategory: z.literal("primary_exhausted"),
+  })
+  .strict();
+export type FallbackTraceEvent = z.infer<typeof FallbackTraceEventSchema>;
+
 export const RouteTraceEventSchema = BaseTraceEventSchema
   .extend({
     node: z.literal("router"),
@@ -136,6 +146,7 @@ export const TraceEventSchema = z.discriminatedUnion("type", [
   ActionTraceEventSchema,
   ObservationTraceEventSchema,
   SummarizeTraceEventSchema,
+  FallbackTraceEventSchema,
   RouteTraceEventSchema,
 ]);
 
@@ -147,6 +158,7 @@ export const ReasoningResultSchema = z
       .object({
         llmCalls: z.number().int().nonnegative(),
         latencyMs: z.number().nonnegative(),
+        modelUsed: z.string().trim().min(1).optional(),
         ...ContextMetricsSchema.shape,
       })
       .strict(),
