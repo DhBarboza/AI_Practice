@@ -2611,7 +2611,10 @@ async function routerNode(state: typeof GraphState.State) {
 #### Outputs:
 
 ```md
+**Criados:**
 
+- 2-Ops-Pilot/specs/014-model-resilience/checklists/requirements.md
+- 2-Ops-Pilot/specs/014-model-resilience/spec.md
 ```
 
 ### 2. Prompt - Plan:
