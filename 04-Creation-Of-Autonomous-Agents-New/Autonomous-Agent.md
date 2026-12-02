@@ -2821,7 +2821,10 @@ Uma edição, todos os nós blindados — a convenção das instructions (U2) se
 #### Outputs:
 
 ```md
+**Criados:**
 
+- 2-Ops-Pilot/specs/015-persisted-trace-logs/checklists/requirements.md
+- 2-Ops-Pilot/specs/015-persisted-trace-logs/spec.md
 ```
 
 ### 2. Prompt - Plan:
@@ -2829,7 +2832,7 @@ Uma edição, todos os nós blindados — a convenção das instructions (U2) se
 #### Input:
 
 ```md
-/speckit.plan 015
+/speckit.plan 015-persisted-trace-logs
 ```
 
 #### Outputs:
@@ -2843,7 +2846,7 @@ Uma edição, todos os nós blindados — a convenção das instructions (U2) se
 #### Input:
 
 ```md
-/speckit.tasks 015
+/speckit.tasks 015-persisted-trace-logs
 ```
 
 #### Outputs:
@@ -2857,7 +2860,7 @@ Uma edição, todos os nós blindados — a convenção das instructions (U2) se
 #### Input:
 
 ````md
-/speckit.implement 015
+/speckit.implement 015-persisted-trace-logs
 
 ```ts
 async function answerNode(state: typeof GraphState.State) {
