@@ -34,6 +34,12 @@ import type { LearningReflector } from "../memory/learning-reflector.js";
 import type { ChatResponse } from "../services/chat-service.js";
 import type { ConversationSummarizer } from "../services/conversation-summarizer.js";
 import { UnknownConversationError } from "../services/chat-service.js";
+import {
+  aggregateRequestStats,
+  RequestStatsQuerySchema,
+  RequestStatsResponseSchema,
+  resolveStatsWindow,
+} from "../services/request-stats-service.js";
 
 export const DEFAULT_CHAT_TIMEOUT_MS = 180_000;
 
@@ -394,6 +400,24 @@ export function createApp(options: ChatServerOptions): Express {
 
     const { id, ...record } = storedRequest;
     response.status(200).json({ requestId: id, ...record });
+  });
+
+  app.get("/stats", (request, response) => {
+    const query = RequestStatsQuerySchema.safeParse(request.query);
+    if (!query.success) {
+      response.status(400).json({ error: "Invalid statistics query" });
+      return;
+    }
+
+    const window = resolveStatsWindow(query.data);
+    const records = options.requestStore.listStartedBetween(
+      window.from,
+      window.to,
+    );
+    const stats = RequestStatsResponseSchema.parse(
+      aggregateRequestStats(records, window),
+    );
+    response.status(200).json(stats);
   });
 
   const jsonErrorHandler: ErrorRequestHandler = (

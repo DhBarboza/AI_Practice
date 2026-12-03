@@ -2959,7 +2959,26 @@ Crie .github/instructions/design.instructions.md (crie um similar para o Cursor 
 #### Outputs:
 
 ```md
+**Modificados:**
 
+- 2-Ops-Pilot/src/http/server.test.ts
+- 2-Ops-Pilot/src/http/server.ts
+- 2-Ops-Pilot/src/store/request-store.ts
+- 2-Ops-Pilot/src/store/sqlite-request-store.test.ts
+- 2-Ops-Pilot/src/store/sqlite-request-store.ts
+
+**Criados:**
+
+- 2-Ops-Pilot/specs/016-request-stats/checklists/requirements.md
+- 2-Ops-Pilot/specs/016-request-stats/contracts/stats-api.md
+- 2-Ops-Pilot/specs/016-request-stats/data-model.md
+- 2-Ops-Pilot/specs/016-request-stats/plan.md
+- 2-Ops-Pilot/specs/016-request-stats/quickstart.md
+- 2-Ops-Pilot/specs/016-request-stats/research.md
+- 2-Ops-Pilot/specs/016-request-stats/spec.md
+- 2-Ops-Pilot/specs/016-request-stats/tasks.md
+- 2-Ops-Pilot/src/services/request-stats-service.test.ts
+- 2-Ops-Pilot/src/services/request-stats-service.ts
 ```
 
 ### 1.2. Prompt - Specify:

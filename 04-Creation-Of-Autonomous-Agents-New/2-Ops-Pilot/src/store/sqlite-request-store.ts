@@ -8,6 +8,7 @@ import {
   RequestCompletionSchema,
   RequestRecordSchema,
   RequestStartSchema,
+  RequestStatsRecordSchema,
   RequestWithTraceSchema,
   TraceEventRecordSchema,
 } from "./request-store.js";
@@ -15,6 +16,7 @@ import type {
   RequestCompletion,
   RequestRecord,
   RequestStart,
+  RequestStatsRecord,
   RequestStore,
   RequestWithTrace,
   TraceEvent,
@@ -48,6 +50,27 @@ const TraceEventRowSchema = z
     payload_json: z.string(),
   })
   .strict();
+
+const RequestStatsRowSchema = z
+  .object({
+    route: z.string().nullable(),
+    model_used: z.string().nullable(),
+    status: z.string(),
+    started_at: z.string(),
+    prompt_tokens: z.number().nullable(),
+    latency_ms: z.number().nullable(),
+  })
+  .strict();
+
+const RequestStatsWindowSchema = z
+  .object({
+    from: z.string().datetime(),
+    to: z.string().datetime(),
+  })
+  .strict()
+  .refine(({ from, to }) => Date.parse(from) <= Date.parse(to), {
+    message: "Statistics window start must not be after its end.",
+  });
 
 function parseJson(value: string): unknown {
   return JSON.parse(value) as unknown;
@@ -106,6 +129,9 @@ export function initializeSqliteRequestSchema(db: DatabaseSync): void {
       payload_json TEXT NOT NULL,
       PRIMARY KEY (request_id, seq)
     );
+
+    CREATE INDEX IF NOT EXISTS idx_requests_started_at
+      ON requests (started_at);
   `);
 }
 
@@ -116,6 +142,7 @@ export class SqliteRequestStore implements RequestStore {
   private readonly insertTraceEvent: StatementSync;
   private readonly selectRequest: StatementSync;
   private readonly selectTraceEvents: StatementSync;
+  private readonly selectStats: StatementSync;
   private closed = false;
 
   constructor(path = process.env.OPSPILOT_DB ?? DEFAULT_OPSPILOT_DB_PATH) {
@@ -161,6 +188,12 @@ export class SqliteRequestStore implements RequestStore {
     this.selectTraceEvents = this.db.prepare(
       `SELECT request_id, seq, occurred_at, node, type, payload_json
        FROM trace_events WHERE request_id = ? ORDER BY seq ASC`,
+    );
+    this.selectStats = this.db.prepare(
+      `SELECT started_at, route, model_used, status, prompt_tokens, latency_ms
+       FROM requests
+       WHERE started_at >= ? AND started_at <= ?
+       ORDER BY started_at ASC, id ASC`,
     );
   }
 
@@ -250,6 +283,21 @@ export class SqliteRequestStore implements RequestStore {
       return parsedEvent.payload;
     });
     return RequestWithTraceSchema.parse({ ...request, trace });
+  }
+
+  listStartedBetween(from: string, to: string): RequestStatsRecord[] {
+    const window = RequestStatsWindowSchema.parse({ from, to });
+    return this.selectStats.all(window.from, window.to).map((row) => {
+      const request = RequestStatsRowSchema.parse(row);
+      return RequestStatsRecordSchema.parse({
+        startedAt: request.started_at,
+        route: request.route,
+        modelUsed: request.model_used,
+        status: request.status,
+        promptTokens: request.prompt_tokens,
+        latencyMs: request.latency_ms,
+      });
+    });
   }
 
   close(): void {

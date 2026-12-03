@@ -1185,3 +1185,174 @@ test("GET /requests/:id returns a generic 404 and does not expose another reques
     assert.deepEqual(inProgress.trace, []);
   });
 });
+
+test("GET /stats returns bounded request statistics for the default and explicit windows", async () => {
+  const requestStore = new SqliteRequestStore(":memory:");
+  const now = Date.now();
+  const recentStartedAt = new Date(now - 60 * 60 * 1000).toISOString();
+  const oldStartedAt = new Date(now - 48 * 60 * 60 * 1000).toISOString();
+  for (const [id, startedAt, promptTokens] of [
+    ["req-recent", recentStartedAt, 13],
+    ["req-old", oldStartedAt, 21],
+  ] as const) {
+    requestStore.start({ id, startedAt });
+    requestStore.finish(
+      {
+        id,
+        userId: null,
+        route: null,
+        modelUsed: "vendor/model:free",
+        promptTokens,
+        latencyMs: 12,
+        status: "error",
+        completedAt: new Date(Date.parse(startedAt) + 1).toISOString(),
+        httpStatus: 500,
+        metrics: null,
+        failureCategory: "internal_error",
+      },
+      [],
+    );
+  }
+
+  await withServer({ requestStore }, async (baseUrl) => {
+    const defaultResponse = await fetch(`${baseUrl}/stats`);
+    const defaultStats = (await defaultResponse.json()) as {
+      since: string;
+      totals: { requests: number; errors: number; promptTokens: number; cost: number };
+    };
+    assert.equal(defaultResponse.status, 200);
+    assert.equal(defaultStats.since, "24h");
+    assert.deepEqual(defaultStats.totals, {
+      requests: 1,
+      errors: 1,
+      promptTokens: 13,
+      promptTokenRequests: 1,
+      unreportedPromptTokenRequests: 0,
+      cost: 0,
+      unpricedRequests: 0,
+      p50LatencyMs: 12,
+      p95LatencyMs: 12,
+    });
+
+    const explicitResponse = await fetch(`${baseUrl}/stats?since=72h`);
+    const explicitStats = (await explicitResponse.json()) as {
+      since: string;
+      totals: { requests: number; promptTokens: number };
+    };
+    assert.equal(explicitResponse.status, 200);
+    assert.equal(explicitStats.since, "72h");
+    assert.deepEqual(explicitStats.totals, {
+      requests: 2,
+      errors: 2,
+      promptTokens: 34,
+      promptTokenRequests: 2,
+      unreportedPromptTokenRequests: 0,
+      cost: 0,
+      unpricedRequests: 0,
+      p50LatencyMs: 12,
+      p95LatencyMs: 12,
+    });
+  });
+});
+
+test("GET /stats rejects malformed and unknown query parameters with a sanitized error", async () => {
+  await withServer({}, async (baseUrl) => {
+    for (const query of ["since=0h", "since=31d", "since=24hours", "unknown=value"]) {
+      const response = await fetch(`${baseUrl}/stats?${query}`);
+      assert.equal(response.status, 400);
+      assert.deepEqual(await response.json(), {
+        error: "Invalid statistics query",
+      });
+    }
+  });
+});
+
+test("GET /stats returns an empty summary for a window without requests", async () => {
+  await withServer({}, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/stats?since=1h`);
+    const stats = (await response.json()) as {
+      totals: { requests: number; cost: number; p50LatencyMs: number | null };
+      byRoute: unknown[];
+      byModel: unknown[];
+    };
+    assert.equal(response.status, 200);
+    assert.equal(stats.totals.requests, 0);
+    assert.equal(stats.totals.cost, 0);
+    assert.equal(stats.totals.p50LatencyMs, null);
+    assert.deepEqual(stats.byRoute, []);
+    assert.deepEqual(stats.byModel, []);
+  });
+});
+
+test("GET /stats returns all route/model groups without request or trace payloads", async () => {
+  const requestStore = new SqliteRequestStore(":memory:");
+  const startedAt = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  const rows = [
+    {
+      id: "req-z-route",
+      route: "react" as const,
+      modelUsed: "vendor/z:free",
+      promptTokens: 10,
+    },
+    {
+      id: "req-a-route",
+      route: "plan-and-execute" as const,
+      modelUsed: "vendor/a-paid",
+      promptTokens: null,
+    },
+    {
+      id: "req-null-group",
+      route: null,
+      modelUsed: null,
+      promptTokens: null,
+    },
+  ];
+  for (const row of rows) {
+    requestStore.start({ id: row.id, startedAt });
+    requestStore.finish(
+      {
+        id: row.id,
+        userId: "private-user",
+        route: row.route,
+        modelUsed: row.modelUsed,
+        promptTokens: row.promptTokens,
+        latencyMs: 10,
+        status: "error",
+        completedAt: new Date(Date.parse(startedAt) + 1).toISOString(),
+        httpStatus: 500,
+        metrics: null,
+        failureCategory: "private-error-detail",
+      },
+      [],
+    );
+  }
+
+  await withServer({ requestStore }, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/stats`);
+    const stats = (await response.json()) as {
+      byRoute: Array<{ route: string | null }>;
+      byModel: Array<{ modelUsed: string | null }>;
+    };
+
+    assert.equal(response.status, 200);
+    assert.deepEqual(Object.keys(stats).sort(), [
+      "byModel",
+      "byRoute",
+      "from",
+      "since",
+      "to",
+      "totals",
+    ]);
+    assert.deepEqual(stats.byRoute.map(({ route }) => route), [
+      null,
+      "plan-and-execute",
+      "react",
+    ]);
+    assert.deepEqual(stats.byModel.map(({ modelUsed }) => modelUsed), [
+      null,
+      "vendor/a-paid",
+      "vendor/z:free",
+    ]);
+    assert.doesNotMatch(JSON.stringify(stats), /private-user|private-error-detail/);
+  });
+});

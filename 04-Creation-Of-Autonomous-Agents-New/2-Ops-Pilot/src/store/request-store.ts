@@ -20,6 +20,17 @@ export const RequestStartSchema = z
   })
   .strict();
 
+export const RequestStatsRecordSchema = z
+  .object({
+    startedAt: z.string().datetime(),
+    route: RouteDecisionSchema.shape.route.nullable(),
+    modelUsed: z.string().trim().min(1).nullable(),
+    status: RequestStatusSchema,
+    promptTokens: z.number().int().nonnegative().nullable(),
+    latencyMs: z.number().nonnegative().nullable(),
+  })
+  .strict();
+
 export const RequestRecordSchema = z
   .object({
     id: z.string().trim().min(1),
@@ -215,6 +226,7 @@ export const RequestWithTraceSchema = RequestRecordSchema.extend({
 }).strict();
 
 export type RequestStart = z.infer<typeof RequestStartSchema>;
+export type RequestStatsRecord = z.infer<typeof RequestStatsRecordSchema>;
 export type RequestRecord = z.infer<typeof RequestRecordSchema>;
 export type RequestCompletion = z.infer<typeof RequestCompletionSchema>;
 export type TraceEventRecord = z.infer<typeof TraceEventRecordSchema>;
@@ -224,6 +236,7 @@ export interface RequestStore {
   start(request: RequestStart): void;
   finish(request: RequestCompletion, trace: readonly TraceEvent[]): void;
   get(id: string): RequestWithTrace | null;
+  listStartedBetween(from: string, to: string): RequestStatsRecord[];
   close(): void;
 }
 

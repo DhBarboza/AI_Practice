@@ -129,6 +129,56 @@ test("SQLite request store preserves null usage and unmarked failures", () => {
   }
 });
 
+test("SQLite request stats query returns only its strict projection and inclusive time bounds", () => {
+  const store = createRequestStore();
+  const lower = "2026-01-02T03:04:05.000Z";
+  const upper = "2026-01-02T03:04:07.000Z";
+  try {
+    store.start({ id: "req-lower", startedAt: lower });
+    store.start({ id: "req-upper", startedAt: upper });
+    store.start({ id: "req-before", startedAt: "2026-01-02T03:04:04.999Z" });
+    store.start({ id: "req-after", startedAt: "2026-01-02T03:04:07.001Z" });
+    store.finish(
+      {
+        id: "req-upper",
+        userId: null,
+        route: null,
+        modelUsed: null,
+        promptTokens: null,
+        latencyMs: null,
+        status: "error",
+        completedAt: "2026-01-02T03:04:08.000Z",
+        httpStatus: 500,
+        metrics: null,
+        failureCategory: "internal_error",
+      },
+      [],
+    );
+
+    const records = store.listStartedBetween(lower, upper);
+    assert.deepEqual(records, [
+      {
+        startedAt: lower,
+        route: null,
+        modelUsed: null,
+        status: "in_progress",
+        promptTokens: null,
+        latencyMs: null,
+      },
+      {
+        startedAt: upper,
+        route: null,
+        modelUsed: null,
+        status: "error",
+        promptTokens: null,
+        latencyMs: null,
+      },
+    ]);
+  } finally {
+    store.close();
+  }
+});
+
 test("SQLite request store rejects finalization for an unknown request", () => {
   const store = createRequestStore();
   try {
