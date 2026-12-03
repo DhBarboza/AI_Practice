@@ -3032,7 +3032,7 @@ da API; base /opspilot/; CORS
 #### Outputs:
 
 ```md
-
+- 2-Ops-Pilot/specs/017-war-room-web/tasks.md
 ```
 
 ### 4. Prompt - Implement:
