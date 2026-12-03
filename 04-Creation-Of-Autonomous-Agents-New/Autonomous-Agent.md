@@ -2941,24 +2941,6 @@ Crie GET Istats?since=24h sobre requets: total, erros, tokens, custo (:free=O), 
 #### Output:
 
 ```md
-
-```
-
-## IMPLEMENTANDO A WAR ROOM E MODIFICANDO A MEMÓRIA DO AGENTE
-
-Criar interface para interação
-
-### 1.1 Prompt - Instructions:
-
-#### Input:
-
-```md
-Crie .github/instructions/design.instructions.md (crie um similar para o Cursor caso necessário) com applyTo: hierarquia, espaçamento em escala, estados vazios e de erro, dark mode, acessibilidade
-```
-
-#### Outputs:
-
-```md
 **Modificados:**
 
 - 2-Ops-Pilot/src/http/server.test.ts
@@ -2981,6 +2963,24 @@ Crie .github/instructions/design.instructions.md (crie um similar para o Cursor 
 - 2-Ops-Pilot/src/services/request-stats-service.ts
 ```
 
+## IMPLEMENTANDO A WAR ROOM E MODIFICANDO A MEMÓRIA DO AGENTE
+
+Criar interface para interação
+
+### 1.1 Prompt - Instructions:
+
+#### Input:
+
+```md
+Crie .github/instructions/design.instructions.md (crie um similar para o Cursor caso necessário) com applyTo: hierarquia, espaçamento em escala, estados vazios e de erro, dark mode, acessibilidade
+```
+
+#### Outputs:
+
+```md
+
+```
+
 ### 1.2. Prompt - Specify:
 
 #### Input:
@@ -2994,7 +2994,10 @@ da API; base /opspilot/; CORS
 #### Outputs:
 
 ```md
+**Criados:**
 
+- 2-Ops-Pilot/specs/017-war-room-web/checklists/requirements.md
+- 2-Ops-Pilot/specs/017-war-room-web/spec.md
 ```
 
 ### 2. Prompt - Plan:
