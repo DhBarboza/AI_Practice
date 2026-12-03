@@ -2978,7 +2978,7 @@ Crie .github/instructions/design.instructions.md (crie um similar para o Cursor 
 #### Outputs:
 
 ```md
-
+- 2-Ops-Pilot/.github/instructions/design.instructions.md
 ```
 
 ### 1.2. Prompt - Specify:
@@ -3005,7 +3005,7 @@ da API; base /opspilot/; CORS
 #### Input:
 
 ```md
-/speckit.plan 016
+/speckit.plan 017-war-room-web
 ```
 
 #### Outputs:
@@ -3019,7 +3019,7 @@ da API; base /opspilot/; CORS
 #### Input:
 
 ```md
-/speckit.tasks 016
+/speckit.tasks 017-war-room-web
 ```
 
 #### Outputs:
@@ -3033,7 +3033,7 @@ da API; base /opspilot/; CORS
 #### Input:
 
 ```md
-/speckit.implement 016
+/speckit.implement 017-war-room-web
 ```
 
 #### Outputs:
