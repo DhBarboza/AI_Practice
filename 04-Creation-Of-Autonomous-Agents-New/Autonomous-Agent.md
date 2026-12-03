@@ -3011,7 +3011,14 @@ da API; base /opspilot/; CORS
 #### Outputs:
 
 ```md
+**Criados:**
 
+- 2-Ops-Pilot/specs/017-war-room-web/contracts/chat-approval-api.md
+- 2-Ops-Pilot/specs/017-war-room-web/contracts/war-room-ui.md
+- 2-Ops-Pilot/specs/017-war-room-web/data-model.md
+- 2-Ops-Pilot/specs/017-war-room-web/plan.md
+- 2-Ops-Pilot/specs/017-war-room-web/quickstart.md
+- 2-Ops-Pilot/specs/017-war-room-web/research.md
 ```
 
 ### 3. Prompt - Task:
