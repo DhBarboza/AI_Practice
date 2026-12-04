@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { SqliteOpsStore } from "../store/sqlite-ops-store.js";
+import { ApprovalService } from "../services/approval-service.js";
 import { createChatOpsTools, createOpsTools } from "./tools.js";
 
 test("list_alerts accepts all and filters firing/resolved alerts", async (t) => {
@@ -258,4 +259,49 @@ test("forget_preference deletes one exact fact for trusted user context only", a
     createOpsTools(opsStore).length,
     6,
   );
+});
+
+test("mutating chat tools persist one approval intent while read-only tools remain available", async (t) => {
+  const store = new SqliteOpsStore(":memory:");
+  t.after(() => store.close());
+  const approvalService = new ApprovalService(store);
+  let pending: { approvalId: string; summary: string } | null = null;
+  const approvalContext = {
+    requestId: "req-tools",
+    conversationId: "conv-tools",
+    async recordIntent(input: Parameters<typeof approvalService.createIntent>[0]) {
+      if (pending) return { kind: "blocked" as const, ...pending };
+      const approval = approvalService.createIntent(input);
+      pending = {
+        approvalId: approval.approvalId,
+        summary: approval.summary,
+      };
+      return { kind: "pending" as const, ...pending };
+    },
+  };
+  const [listAlerts, openIncident, resolveIncident] = createOpsTools(
+    store,
+    undefined,
+    fetch,
+    approvalContext,
+  );
+
+  const opened = JSON.parse(
+    await openIncident.invoke({
+      title: "Checkout outage",
+      service: "Checkout",
+      severity: "high",
+    }),
+  ) as { kind: string; approvalId: string };
+  const alerts = JSON.parse(await listAlerts.invoke({ status: "firing" })) as unknown[];
+  const blocked = JSON.parse(
+    await resolveIncident.invoke({ id: "inc-not-applied" }),
+  ) as { kind: string; approvalId: string };
+
+  assert.equal(opened.kind, "pending");
+  assert.equal(blocked.kind, "blocked");
+  assert.equal(blocked.approvalId, opened.approvalId);
+  assert.equal(alerts.length, 3);
+  assert.equal(store.listIncidents().length, 0);
+  assert.equal(store.getApproval(opened.approvalId)?.status, "pending");
 });

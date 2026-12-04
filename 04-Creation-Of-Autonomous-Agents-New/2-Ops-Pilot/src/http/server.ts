@@ -5,6 +5,10 @@ import { resolve } from "node:path";
 import express from "express";
 import type { ErrorRequestHandler, Express, Response } from "express";
 import { z } from "zod";
+import {
+  createCorsMiddleware,
+  parseCorsOrigins,
+} from "./cors-config.js";
 import { ModelUnavailableError } from "../agents/model.js";
 import {
   createAgentRegistry,
@@ -29,11 +33,19 @@ import { SqliteMemoryStore } from "../store/sqlite-memory-store.js";
 import { SqliteRequestStore } from "../store/sqlite-request-store.js";
 import { MemoryUserIdSchema } from "../memory/memory-store.js";
 import type { MemoryStore } from "../memory/memory-store.js";
+import type { ApprovalStore } from "../store/approval-store.js";
+import type { ApprovalIntentCreate } from "../store/approval-store.js";
+import type { ApprovalIntentRecorder } from "../agents/types.js";
 import { createLearningReflector } from "../memory/learning-reflector.js";
 import type { LearningReflector } from "../memory/learning-reflector.js";
 import type { ChatResponse } from "../services/chat-service.js";
 import type { ConversationSummarizer } from "../services/conversation-summarizer.js";
 import { UnknownConversationError } from "../services/chat-service.js";
+import {
+  ApprovalConflictError,
+  ApprovalService,
+  UnknownApprovalError,
+} from "../services/approval-service.js";
 import {
   aggregateRequestStats,
   RequestStatsQuerySchema,
@@ -57,11 +69,16 @@ const StrategyOverrideSchema = z.enum([
   "plan-and-execute",
   "reflect",
 ]);
+const ApprovalDecisionRequestSchema = z
+  .object({ decision: z.enum(["approve", "deny"]) })
+  .strict();
 
 export interface ChatServerOptions {
   conversationStore: ConversationStore;
   memoryStore: MemoryStore;
   requestStore: RequestStore;
+  approvalStore: ApprovalStore;
+  corsOrigins?: readonly string[];
   logger?: EventLogger;
   registry?: ReadonlyMap<string, ReasoningStrategy>;
   timeoutMs?: number;
@@ -144,6 +161,7 @@ export function createApp(options: ChatServerOptions): Express {
     strategyRegistry.set("reflect", (options.reflect ?? withReflection)(reactStrategy));
   }
   const timeoutMs = options.timeoutMs ?? DEFAULT_CHAT_TIMEOUT_MS;
+  const approvalService = new ApprovalService(options.approvalStore);
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
     throw new Error("timeoutMs must be a positive finite number.");
   }
@@ -172,6 +190,12 @@ export function createApp(options: ChatServerOptions): Express {
   const app = express();
   const logger = options.logger ?? createLogger();
   const contexts = new WeakMap<Response, ChatRequestContext>();
+
+  app.use(
+    createCorsMiddleware(
+      options.corsOrigins ?? parseCorsOrigins(process.env.OPSPILOT_CORS_ORIGINS),
+    ),
+  );
 
   function finishRequest(
     context: ChatRequestContext,
@@ -309,6 +333,15 @@ export function createApp(options: ChatServerOptions): Express {
     }
 
     let result: ChatResponse;
+    let pendingApproval: { approvalId: string; summary: string } | null = null;
+    let stagedApproval: ApprovalIntentCreate | null = null;
+    const recordApprovalIntent: ApprovalIntentRecorder = async (proposal) => {
+      if (stagedApproval) {
+        return { kind: "blocked", summary: stagedApproval.summary };
+      }
+      stagedApproval = approvalService.prepareIntent(proposal);
+      return { kind: "pending", summary: stagedApproval.summary };
+    };
     try {
       result = await runWithTimeout(
         graph.invoke({
@@ -319,9 +352,20 @@ export function createApp(options: ChatServerOptions): Express {
             ? { strategyOverride: strategyOverride.data }
             : {}),
           reflectOverride: shouldReflect,
+          approvalRequestContext: {
+            requestId: context.id,
+            recordIntent: recordApprovalIntent,
+          },
         }),
         timeoutMs,
       );
+      if (stagedApproval) {
+        const approval = approvalService.persistIntent(stagedApproval);
+        pendingApproval = {
+          approvalId: approval.approvalId,
+          summary: approval.summary,
+        };
+      }
     } catch (error) {
       if (error instanceof ModelUnavailableError) {
         const trace = error.trace.map(redactTraceEvent);
@@ -373,8 +417,8 @@ export function createApp(options: ChatServerOptions): Express {
 
     const trace = result.trace.map(redactTraceEvent);
     finishRequest(context, {
-      status: "ok",
-      httpStatus: 200,
+      status: pendingApproval ? "pending_approval" : "ok",
+      httpStatus: pendingApproval ? 202 : 200,
       userId,
       route: getSelectedRoute(result.trace),
       modelUsed: result.metrics.modelUsed,
@@ -383,7 +427,46 @@ export function createApp(options: ChatServerOptions): Express {
       metrics: result.metrics,
       trace,
     });
+    if (pendingApproval) {
+      response.status(202).json({
+        requestId: context.id,
+        conversationId: result.conversationId,
+        approval: pendingApproval,
+        trace,
+        metrics: result.metrics,
+      });
+      return;
+    }
     response.status(200).json({ ...result, requestId: context.id, trace });
+  });
+
+  app.post("/approvals/:approvalId", (request, response) => {
+    const approvalId = z.string().trim().min(1).safeParse(request.params.approvalId);
+    if (!approvalId.success) {
+      response.status(404).json({ error: "Approval not found" });
+      return;
+    }
+    const decision = ApprovalDecisionRequestSchema.safeParse(request.body);
+    if (!decision.success) {
+      response.status(400).json({ error: "Invalid approval decision" });
+      return;
+    }
+
+    try {
+      response
+        .status(200)
+        .json(approvalService.decide(approvalId.data, decision.data));
+    } catch (error) {
+      if (error instanceof UnknownApprovalError) {
+        response.status(404).json({ error: "Approval not found" });
+        return;
+      }
+      if (error instanceof ApprovalConflictError) {
+        response.status(409).json({ error: "Approval already decided" });
+        return;
+      }
+      response.status(500).json({ error: "Internal server error" });
+    }
   });
 
   app.get("/requests/:id", (request, response) => {
@@ -485,6 +568,7 @@ async function main(): Promise<void> {
   const server = createServer(
     createApp({
       registry: createAgentRegistry(store, memoryStore),
+      approvalStore: store,
       conversationStore,
       memoryStore,
       requestStore,

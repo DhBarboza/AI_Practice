@@ -9,6 +9,7 @@ import { ChatResponseSchema } from "../services/chat-service.js";
 export const RequestStatusSchema = z.enum([
   "in_progress",
   "ok",
+  "pending_approval",
   "error",
   "timeout",
 ]);
@@ -73,11 +74,14 @@ export const RequestRecordSchema = z
         message: "Finalized requests require completion time and HTTP status.",
       });
     }
-    if (request.status === "ok" && request.metrics === null) {
+    if (
+      (request.status === "ok" || request.status === "pending_approval") &&
+      request.metrics === null
+    ) {
       context.addIssue({
         code: "custom",
         path: ["metrics"],
-        message: "Successful requests must include metrics.",
+        message: "Accepted requests must include metrics.",
       });
     }
     if (
@@ -103,6 +107,17 @@ export const RequestRecordSchema = z
       });
     }
     if (
+      request.status === "pending_approval" &&
+      request.httpStatus !== null &&
+      request.httpStatus !== 202
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["httpStatus"],
+        message: "Pending approval requests must use HTTP status 202.",
+      });
+    }
+    if (
       request.status === "error" &&
       request.httpStatus === 200
     ) {
@@ -113,7 +128,7 @@ export const RequestRecordSchema = z
       });
     }
     if (
-      request.status === "ok" &&
+      (request.status === "ok" || request.status === "pending_approval") &&
       request.metrics !== null &&
       (request.userId === null ||
         request.route === null ||
@@ -138,7 +153,7 @@ export const RequestCompletionSchema = z
     modelUsed: z.string().trim().min(1).nullable(),
     promptTokens: z.number().int().nonnegative().nullable(),
     latencyMs: z.number().nonnegative().nullable(),
-    status: z.enum(["ok", "error", "timeout"]),
+    status: z.enum(["ok", "pending_approval", "error", "timeout"]),
     completedAt: z.string().datetime(),
     httpStatus: z.number().int().min(100).max(599),
     metrics: ChatResponseSchema.shape.metrics.nullable(),
@@ -153,11 +168,14 @@ export const RequestCompletionSchema = z
         message: "Successful requests must use HTTP status 200.",
       });
     }
-    if (request.status === "ok" && request.metrics === null) {
+    if (
+      (request.status === "ok" || request.status === "pending_approval") &&
+      request.metrics === null
+    ) {
       context.addIssue({
         code: "custom",
         path: ["metrics"],
-        message: "Successful requests must include metrics.",
+        message: "Accepted requests must include metrics.",
       });
     }
     if (
@@ -170,6 +188,16 @@ export const RequestCompletionSchema = z
         message: "Timed-out requests must use HTTP status 504.",
       });
     }
+    if (
+      request.status === "pending_approval" &&
+      request.httpStatus !== 202
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["httpStatus"],
+        message: "Pending approval requests must use HTTP status 202.",
+      });
+    }
     if (request.status === "error" && request.httpStatus === 200) {
       context.addIssue({
         code: "custom",
@@ -178,7 +206,7 @@ export const RequestCompletionSchema = z
       });
     }
     if (
-      request.status === "ok" &&
+      (request.status === "ok" || request.status === "pending_approval") &&
       (request.userId === null ||
         request.route === null ||
         request.modelUsed === null ||

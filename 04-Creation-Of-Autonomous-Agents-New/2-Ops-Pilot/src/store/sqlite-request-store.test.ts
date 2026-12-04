@@ -276,3 +276,99 @@ test("SQLite request store survives restart and orders tied timestamps by sequen
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("SQLite request store migrates existing request and trace rows and finalizes HTTP 202 outcomes", () => {
+  const directory = mkdtempSync(join(tmpdir(), "opspilot-request-migration-"));
+  const databasePath = join(directory, "requests.db");
+  const legacyDb = new DatabaseSync(databasePath, {
+    enableForeignKeyConstraints: true,
+  });
+  legacyDb.exec(`
+    CREATE TABLE requests (
+      id TEXT PRIMARY KEY NOT NULL,
+      user_id TEXT,
+      route TEXT CHECK (route IS NULL OR route IN ('react', 'plan-and-execute', 'reflect')),
+      model_used TEXT,
+      prompt_tokens INTEGER CHECK (prompt_tokens IS NULL OR prompt_tokens >= 0),
+      latency_ms REAL CHECK (latency_ms IS NULL OR latency_ms >= 0),
+      status TEXT NOT NULL CHECK (status IN ('in_progress', 'ok', 'error', 'timeout')),
+      started_at TEXT NOT NULL,
+      completed_at TEXT,
+      http_status INTEGER CHECK (http_status IS NULL OR http_status BETWEEN 100 AND 599),
+      metrics_json TEXT,
+      failure_category TEXT,
+      CHECK (
+        (status = 'in_progress' AND completed_at IS NULL AND http_status IS NULL)
+        OR
+        (status != 'in_progress' AND completed_at IS NOT NULL AND http_status IS NOT NULL)
+      ),
+      CHECK (status != 'ok' OR (http_status = 200 AND metrics_json IS NOT NULL)),
+      CHECK (status != 'timeout' OR http_status = 504),
+      CHECK (status != 'error' OR http_status != 200)
+    );
+    CREATE TABLE trace_events (
+      request_id TEXT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+      seq INTEGER NOT NULL CHECK (seq >= 0),
+      occurred_at TEXT NOT NULL,
+      node TEXT NOT NULL,
+      type TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      PRIMARY KEY (request_id, seq)
+    );
+    INSERT INTO requests VALUES (
+      'req-legacy', 'user-1', 'react', 'test-model', NULL, 2,
+      'ok', '${startedAt}', '${completedAt}', 200,
+      '{"llmCalls":1,"latencyMs":2,"modelUsed":"test-model","historyMessages":0,"promptTokens":null,"contextBreakdown":{"estimated":true,"total":0,"sources":{"currentMessage":0,"conversationHistory":0,"recalledMemories":0,"agentInstructions":0,"operationalToolContext":0}}}',
+      NULL
+    );
+    INSERT INTO trace_events VALUES (
+      'req-legacy', 0, '${completedAt}', 'router', 'route',
+      '{"node":"router","type":"route","route":"react","reason":"legacy route"}'
+    );
+  `);
+  legacyDb.close();
+
+  const store = new SqliteRequestStore(databasePath);
+  try {
+    const restored = store.get("req-legacy");
+    assert.equal(restored?.status, "ok");
+    assert.equal(restored?.trace.length, 1);
+    assert.equal(restored?.trace[0]?.type, "route");
+
+    store.start({ id: "req-pending", startedAt });
+    const metrics = {
+      llmCalls: 1,
+      latencyMs: 2,
+      modelUsed: "test-model",
+      historyMessages: 0,
+      ...emptyContextMetrics(),
+    };
+    store.finish(
+      {
+        id: "req-pending",
+        userId: "user-1",
+        route: "react",
+        modelUsed: "test-model",
+        promptTokens: null,
+        latencyMs: 2,
+        status: "pending_approval",
+        completedAt,
+        httpStatus: 202,
+        metrics,
+        failureCategory: null,
+      },
+      [],
+    );
+
+    assert.equal(store.get("req-pending")?.status, "pending_approval");
+    assert.equal(
+      store.listStartedBetween(startedAt, completedAt).find(
+        ({ status }) => status === "pending_approval",
+      )?.status,
+      "pending_approval",
+    );
+  } finally {
+    store.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

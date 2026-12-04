@@ -60,12 +60,16 @@ import { planAndExecuteStrategy } from "./plan-and-execute.js";
 import { reactStrategy } from "./react.js";
 import { withReflection } from "./reflection.js";
 import type {
+  ApprovalContext,
+  ApprovalRequestContext,
   ReasoningResult,
   ReasoningStrategy,
   RouteDecision,
   TraceEvent,
 } from "./types.js";
 import {
+  ApprovalContextSchema,
+  ApprovalRequestContextSchema,
   ReasoningResultSchema,
   RouteDecisionSchema,
   TraceEventSchema,
@@ -80,6 +84,7 @@ export const ProductionGraphInputSchema = z
       .enum(["react", "plan-and-execute", "reflect"])
       .optional(),
     reflectOverride: z.boolean().optional(),
+    approvalRequestContext: ApprovalRequestContextSchema.optional(),
   })
   .strict();
 
@@ -166,6 +171,11 @@ export function createProductionGraph(
     userId: Annotation<string>(),
     message: Annotation<string>(),
     conversationId: Annotation<string | null>(),
+    approvalRequestContext: Annotation<ApprovalRequestContext | undefined>(),
+    approvalContext: Annotation<ApprovalContext | null>({
+      reducer: (_current, update) => update,
+      default: () => null,
+    }),
     strategyOverride: Annotation<ProductionGraphRoute | undefined>(),
     reflectOverride: Annotation<boolean>(),
     preparedContext: Annotation<z.infer<typeof ProductionContextSchema> | null>({
@@ -179,6 +189,10 @@ export function createProductionGraph(
     strategyResult: Annotation<ReasoningResult | null>({
       reducer: (_current, update) => update,
       default: () => null,
+    }),
+    approvalRequested: Annotation<boolean>({
+      reducer: (_current, update) => update,
+      default: () => false,
     }),
     trace: Annotation<TraceEvent[]>({
       reducer: (current, update) => current.concat(update),
@@ -278,6 +292,12 @@ export function createProductionGraph(
 
     return {
       conversationId,
+      approvalContext: state.approvalRequestContext
+        ? ApprovalContextSchema.parse({
+            ...state.approvalRequestContext,
+            conversationId,
+          })
+        : null,
       preparedContext: ProductionContextSchema.parse({
         prompt: built.prompt,
         contextSources: built.contextSources,
@@ -376,6 +396,22 @@ export function createProductionGraph(
       throw new Error(`No reasoning strategy is configured for "${strategyName}".`);
     }
 
+    let approvalRequested = false;
+    const approvalContext = state.approvalContext
+      ? ApprovalContextSchema.parse({
+          ...state.approvalContext,
+          recordIntent: async (
+            proposal: Parameters<
+              typeof state.approvalContext.recordIntent
+            >[0],
+          ) => {
+            const outcome =
+              await state.approvalContext!.recordIntent(proposal);
+            if (outcome.kind === "pending") approvalRequested = true;
+            return outcome;
+          },
+        })
+      : undefined;
     const result = ReasoningResultSchema.parse(
       await withModelNode(route, () =>
         strategy.run({
@@ -383,6 +419,9 @@ export function createProductionGraph(
           maxIterations: 8,
           userId: state.userId,
           contextSources: context.contextSources,
+          ...(approvalContext
+            ? { approvalContext }
+            : {}),
         }),
       ),
     );
@@ -398,6 +437,7 @@ export function createProductionGraph(
     );
     return {
       strategyResult: { ...result, trace: taggedTrace },
+      approvalRequested,
     };
   }
 
@@ -414,11 +454,13 @@ export function createProductionGraph(
       const routing = RoutingSchema.parse(state.routing);
       const result = ReasoningResultSchema.parse(state.strategyResult);
       const conversationId = ConversationIdSchema.parse(state.conversationId);
-      dependencies.conversationStore.append(
-        conversationId,
-        "assistant",
-        result.answer,
-      );
+      if (!state.approvalRequested) {
+        dependencies.conversationStore.append(
+          conversationId,
+          "assistant",
+          result.answer,
+        );
+      }
       const metrics = context.summaryMetrics
         ? combineContextMetrics([context.summaryMetrics, result.metrics])
         : result.metrics;
@@ -488,11 +530,14 @@ export function createProductionGraph(
           userId: input.userId,
           message: input.message,
           conversationId: input.conversationId ?? null,
+          approvalRequestContext: input.approvalRequestContext,
+          approvalContext: null,
           strategyOverride: input.strategyOverride,
           reflectOverride: input.reflectOverride ?? false,
           preparedContext: null,
           routing: null,
           strategyResult: null,
+          approvalRequested: false,
           trace: [],
           chatResponse: null,
         }),

@@ -30,6 +30,7 @@ import {
 } from "./model.js";
 import { assertValidReasoningInput, ReasoningResultSchema } from "./types.js";
 import type {
+  ApprovalContext,
   ReasoningInput,
   ReasoningResult,
   ReasoningStrategy,
@@ -135,6 +136,7 @@ interface PlanDependencies {
     memoryContext: ChatMemoryContext | undefined,
     recordUsage: UsageRecorder,
     contextSources: ContextSourceTexts,
+    approvalContext: ApprovalContext | undefined,
   ): PlanEngine;
   createStore?: () => OpsStore;
   memoryStore?: MemoryStore;
@@ -174,11 +176,12 @@ function createDefaultPlanEngine(
   memoryContext: ChatMemoryContext | undefined,
   contextSources: ContextSourceTexts,
   recordUsage: UsageRecorder,
+  approvalContext: ApprovalContext | undefined,
 ): PlanEngine {
   const model = createModel();
   const planner = model.withStructuredOutput(PlanSchema, { includeRaw: true });
   const replanner = model.withStructuredOutput(ReplanSchema, { includeRaw: true });
-  const tools = createOpsTools(store);
+  const tools = createOpsTools(store, undefined, fetch, approvalContext);
   const [
     listAlertsTool,
     openIncidentTool,
@@ -363,12 +366,14 @@ export function createPlanAndExecuteStrategy(
           memoryContext,
           recordUsage,
           contextSources,
+          input.approvalContext,
         ) ??
         createDefaultPlanEngine(
           store,
           memoryContext,
           contextSources,
           recordUsage,
+          input.approvalContext,
         );
       const enableReplanning = dependencies.enableReplanning !== false;
       const PlanState = Annotation.Root({

@@ -63,6 +63,24 @@ test("request statistics include inclusive time boundaries and count only termin
   assert.equal(result.totals.p95LatencyMs, 100);
 });
 
+test("pending approvals count as completed requests but not errors", () => {
+  const result = aggregateRequestStats(
+    [
+      request({
+        status: "pending_approval",
+        latencyMs: 25,
+        promptTokens: 50,
+      }),
+    ],
+    resolveStatsWindow({ since: "24h" }, now),
+  );
+
+  assert.equal(result.totals.requests, 1);
+  assert.equal(result.totals.errors, 0);
+  assert.equal(result.totals.promptTokens, 50);
+  assert.equal(result.totals.p50LatencyMs, 25);
+});
+
 test("request statistics report missing tokens, unknown costs, and nearest-rank percentiles", () => {
   const window = resolveStatsWindow({ since: "24h" }, now);
   const result = aggregateRequestStats(

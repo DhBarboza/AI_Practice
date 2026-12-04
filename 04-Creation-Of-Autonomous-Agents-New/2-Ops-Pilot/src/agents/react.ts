@@ -18,6 +18,7 @@ import { aggregateContextMetrics } from "../context/tokens.js";
 import { ReasoningResultSchema } from "./types.js";
 import { assertValidReasoningInput } from "./types.js";
 import type {
+  ApprovalContext,
   ReasoningInput,
   ReasoningResult,
   ReasoningStrategy,
@@ -30,6 +31,7 @@ type AgentRunner = (
   allowToolCall: () => boolean,
   memoryContext?: ChatMemoryContext,
   recordToolContext?: (toolContext: string) => void,
+  approvalContext?: ApprovalContext,
 ) => Promise<readonly BaseMessage[]>;
 
 interface ReactDependencies {
@@ -45,6 +47,7 @@ const runPrebuiltReactAgent: AgentRunner = async (
   allowToolCall,
   memoryContext,
   recordToolContext,
+  approvalContext,
 ) => {
   const tools = memoryContext
     ? createChatOpsTools(
@@ -52,8 +55,9 @@ const runPrebuiltReactAgent: AgentRunner = async (
         () => allowToolCall(),
         fetch,
         memoryContext,
+        approvalContext,
       )
-    : createOpsTools(store, () => allowToolCall());
+    : createOpsTools(store, () => allowToolCall(), fetch, approvalContext);
   recordToolContext?.(
     tools.map((tool) => `${tool.name}: ${tool.description}`).join("\n"),
   );
@@ -102,6 +106,7 @@ export function createReactStrategy(
             .filter((source) => source.length > 0)
             .join("\n");
         },
+        input.approvalContext,
       );
 
       const answer = lastText(messages);

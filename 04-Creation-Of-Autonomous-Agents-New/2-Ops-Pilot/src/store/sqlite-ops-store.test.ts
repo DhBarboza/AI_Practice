@@ -26,7 +26,7 @@ test("SQLite store seeds the Mercadinho data and schema initialization is idempo
     db.prepare("SELECT name FROM sqlite_master WHERE type = ? ORDER BY name")
       .all("table")
       .map((row) => row.name),
-    ["alerts", "incidents", "runbooks", "services"],
+    ["alerts", "approvals", "incidents", "runbooks", "services"],
   );
 });
 
@@ -139,4 +139,74 @@ test("SQLite CHECK constraints reject every invalid closed-domain value", (t) =>
       ),
     /CHECK constraint failed/,
   );
+});
+
+function openApproval(store: SqliteOpsStore, requestId: string) {
+  return store.createApprovalIntent({
+    requestId,
+    conversationId: "conv-1",
+    operation: "open_incident",
+    arguments: {
+      title: "Checkout outage",
+      service: "Checkout",
+      severity: "high",
+    },
+    summary: "Open a high-severity incident for Checkout",
+  });
+}
+
+test("SQLite approval intents persist pending data across store restarts", (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "opspilot-approval-store-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const databasePath = join(directory, "ops.db");
+  const firstStore = new SqliteOpsStore(databasePath);
+  const created = openApproval(firstStore, "req-persisted");
+  firstStore.close();
+
+  const secondStore = new SqliteOpsStore(databasePath);
+  t.after(() => secondStore.close());
+  assert.deepEqual(secondStore.getApproval(created.approvalId), created);
+});
+
+test("SQLite approval decisions atomically persist one approved mutation and its result", (t) => {
+  const store = new SqliteOpsStore(":memory:");
+  t.after(() => store.close());
+  const before = store.listIncidents();
+  const approval = openApproval(store, "req-approved");
+
+  const first = store.decideApproval(approval.approvalId, "approve");
+  const retry = store.decideApproval(approval.approvalId, "approve");
+
+  assert.deepEqual(retry, first);
+  assert.equal(first.kind, "decided");
+  if (first.kind !== "decided") assert.fail("Approval should be decided.");
+  assert.equal(first.status, "approved");
+  assert.equal(first.result?.status, "open");
+  assert.equal(store.listIncidents().length, before.length + 1);
+  assert.equal(store.getApproval(approval.approvalId)?.result?.id, first.result?.id);
+});
+
+test("SQLite denial does not mutate operations and opposite decisions conflict", (t) => {
+  const store = new SqliteOpsStore(":memory:");
+  t.after(() => store.close());
+  const before = store.listIncidents();
+  const approval = openApproval(store, "req-denied");
+
+  assert.deepEqual(
+    store.decideApproval(approval.approvalId, "deny"),
+    { kind: "decided", approvalId: approval.approvalId, status: "denied" },
+  );
+  assert.deepEqual(store.listIncidents(), before);
+  assert.deepEqual(
+    store.decideApproval(approval.approvalId, "approve"),
+    { kind: "conflict", status: "denied" },
+  );
+});
+
+test("SQLite approval decision returns not_found for an unknown identifier", (t) => {
+  const store = new SqliteOpsStore(":memory:");
+  t.after(() => store.close());
+  assert.deepEqual(store.decideApproval("approval-missing", "approve"), {
+    kind: "not_found",
+  });
 });

@@ -20,6 +20,7 @@ import type { ReasoningStrategy, TraceEvent } from "../agents/types.js";
 import type { ChatServerOptions } from "./server.js";
 import { createOpsTools } from "../agents/tools.js";
 import { SqliteOpsStore } from "../store/sqlite-ops-store.js";
+import type { ApprovalStore } from "../store/approval-store.js";
 import type { ConversationStore } from "../store/conversation-store.js";
 import { SqliteConversationStore } from "../store/sqlite-conversation-store.js";
 import type { MemoryStore } from "../memory/memory-store.js";
@@ -32,8 +33,9 @@ import { SqliteRequestStore } from "../store/sqlite-request-store.js";
 
 type TestChatServerOptions = Omit<
   ChatServerOptions,
-  "conversationStore" | "memoryStore" | "requestStore" | "logger"
+  "approvalStore" | "conversationStore" | "memoryStore" | "requestStore" | "logger"
 > & {
+  approvalStore?: ApprovalStore;
   conversationStore?: ConversationStore;
   memoryStore?: MemoryStore;
   requestStore?: RequestStore;
@@ -71,6 +73,8 @@ async function withServer(
     options.conversationStore ?? new SqliteConversationStore(":memory:");
   const requestStore =
     options.requestStore ?? new SqliteRequestStore(":memory:");
+  const approvalStore =
+    options.approvalStore ?? new SqliteOpsStore(":memory:");
   const memoryStore = options.memoryStore ?? {
     async remember() {},
     async recall() {
@@ -83,6 +87,7 @@ async function withServer(
   const server = createServer(
     createApp({
       ...options,
+      approvalStore,
       conversationStore,
       memoryStore,
       requestStore,
@@ -112,6 +117,7 @@ async function withServer(
     } finally {
       conversationStore.close();
       requestStore.close();
+      if (approvalStore instanceof SqliteOpsStore) approvalStore.close();
     }
   }
 }
@@ -125,6 +131,122 @@ test("POST /chat returns a conversation ID and resumes the saved history", async
       trace: [],
       metrics: { llmCalls: 1, latencyMs: 2, ...emptyContextMetrics() },
     };
+  });
+
+  test("POST /chat persists a proposal as HTTP 202 and approval decisions are idempotent", async () => {
+    const operations = new SqliteOpsStore(":memory:");
+    const requestStore = new SqliteRequestStore(":memory:");
+    const strategy = fakeStrategy("react", async (input) => {
+      const approvalContext = input.approvalContext;
+      assert.ok(approvalContext);
+      await approvalContext.recordIntent({
+        requestId: approvalContext.requestId,
+        conversationId: approvalContext.conversationId,
+        operation: "open_incident",
+        arguments: {
+          title: "Checkout outage",
+          service: "Checkout",
+          severity: "high",
+        },
+      });
+      return {
+        answer: "This completion must not be presented as final.",
+        trace: [
+          {
+            node: "react",
+            type: "action",
+            tool: "open_incident",
+            args: { title: "Checkout outage", service: "Checkout", severity: "high" },
+          },
+        ],
+        metrics: {
+          llmCalls: 1,
+          latencyMs: 2,
+          ...emptyContextMetrics(),
+        },
+      };
+    });
+
+    try {
+      await withServer(
+        {
+          registry: new Map([["react", strategy]]),
+          approvalStore: operations,
+          requestStore,
+        },
+        async (baseUrl) => {
+          const chatResponse = await fetch(`${baseUrl}/chat`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              userId: "user-1",
+              message: "Open an incident for Checkout",
+            }),
+          });
+          const chatBody = (await chatResponse.json()) as {
+            requestId: string;
+            conversationId: string;
+            approval: { approvalId: string; summary: string };
+            trace: unknown[];
+            metrics: unknown;
+          };
+          assert.equal(chatResponse.status, 202);
+          assert.equal(
+            chatBody.requestId,
+            chatResponse.headers.get("x-request-id"),
+          );
+          assert.equal("answer" in chatBody, false);
+          assert.equal(chatBody.approval.summary.includes("Checkout"), true);
+          assert.equal(operations.listIncidents().length, 0);
+          assert.equal(
+            requestStore.get(chatBody.requestId)?.status,
+            "pending_approval",
+          );
+
+          const decisionUrl = `${baseUrl}/approvals/${chatBody.approval.approvalId}`;
+          const firstDecision = await fetch(decisionUrl, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ decision: "approve" }),
+          });
+          const firstBody = await firstDecision.json();
+          assert.equal(firstDecision.status, 200);
+          assert.equal(operations.listIncidents().length, 1);
+
+          const repeatedDecision = await fetch(decisionUrl, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ decision: "approve" }),
+          });
+          assert.deepEqual(await repeatedDecision.json(), firstBody);
+          assert.equal(operations.listIncidents().length, 1);
+
+          const conflict = await fetch(decisionUrl, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ decision: "deny" }),
+          });
+          assert.equal(conflict.status, 409);
+
+          const malformed = await fetch(`${baseUrl}/approvals/unknown`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ decision: "approve", operation: "open_incident" }),
+          });
+          assert.equal(malformed.status, 400);
+          assert.doesNotMatch(JSON.stringify(await malformed.json()), /operation/);
+
+          const missing = await fetch(`${baseUrl}/approvals/unknown`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ decision: "approve" }),
+          });
+          assert.equal(missing.status, 404);
+        },
+      );
+    } finally {
+      operations.close();
+    }
   });
 
   test("POST /chat returns sanitized 503 responses with only fallback diagnostics", async () => {

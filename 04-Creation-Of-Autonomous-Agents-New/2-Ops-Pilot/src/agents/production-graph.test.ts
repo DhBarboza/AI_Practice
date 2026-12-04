@@ -92,6 +92,77 @@ test("production graph routes requests through each strategy and attributes ever
     return { route: "react", reason: "The request is a direct lookup." };
   });
 
+  test("production graph injects request and conversation identifiers into approval callbacks", async () => {
+    const conversationStore = new SqliteConversationStore(":memory:");
+    const observed: Array<{ requestId: string; conversationId: string }> = [];
+    const approvalStrategy: ReasoningStrategy = {
+      name: "react",
+      async run(input) {
+        assert.ok(input.approvalContext);
+        const outcome = await input.approvalContext.recordIntent({
+          requestId: input.approvalContext.requestId,
+          conversationId: input.approvalContext.conversationId,
+          operation: "resolve_incident",
+          arguments: { id: "inc-1" },
+        });
+        assert.equal(outcome.kind, "pending");
+        return {
+          answer: "Approval required.",
+          trace: [{ node: "react", type: "answer", content: "Approval required." }],
+          metrics: {
+            llmCalls: 1,
+            latencyMs: 2,
+            modelUsed: "test-model",
+            ...emptyContextMetrics(),
+          },
+        };
+      },
+    };
+    const graph = createProductionGraph({
+      conversationStore,
+      memoryStore: createMemoryStore(),
+      strategyRegistry: new Map([["react", approvalStrategy]]),
+    });
+
+    try {
+      const response = await graph.invoke({
+        userId: "user-1",
+        message: "Resolve incident inc-1",
+        strategyOverride: "react",
+        approvalRequestContext: {
+          requestId: "req-approval",
+          async recordIntent(input) {
+            observed.push({
+              requestId: input.requestId,
+              conversationId: input.conversationId,
+            });
+            return {
+              kind: "pending",
+              approvalId: "approval-1",
+              summary: "Resolve incident inc-1",
+            };
+          },
+        },
+      });
+
+      assert.equal(response.conversationId, observed[0]?.conversationId);
+      assert.deepEqual(observed, [
+        {
+          requestId: "req-approval",
+          conversationId: response.conversationId,
+        },
+      ]);
+      assert.deepEqual(
+        conversationStore.lastMessages(response.conversationId, 5).map(
+          ({ role, content }) => ({ role, content }),
+        ),
+        [{ role: "user", content: "Resolve incident inc-1" }],
+      );
+    } finally {
+      conversationStore.close();
+    }
+  });
+
   try {
     const cases = [
       {

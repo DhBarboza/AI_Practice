@@ -31,6 +31,20 @@ import type {
     Runbook,
     Service,
 } from "../agents/types.js";
+import {
+    ApprovalDecisionSchema,
+    ApprovalIntentCreateSchema,
+    ApprovalIntentRecordSchema,
+    ApprovalIntentSchema,
+    ApprovalStoreDecisionSchema,
+} from "./approval-store.js";
+import type {
+    ApprovalDecision,
+    ApprovalIntentCreate,
+    ApprovalIntentRecord,
+    ApprovalStore,
+    ApprovalStoreDecision,
+} from "./approval-store.js";
 
 const AuthServiceSchema = ServiceSchema;
 const authService = AuthServiceSchema.parse({
@@ -71,6 +85,21 @@ const RunbookRowSchema = z.object({
     content: z.string(),
 });
 
+const ApprovalRowSchema = z
+    .object({
+        approval_id: z.string(),
+        request_id: z.string(),
+        conversation_id: z.string(),
+        operation: z.string(),
+        arguments_json: z.string(),
+        summary: z.string(),
+        status: z.string(),
+        created_at: z.string(),
+        decided_at: z.string().nullable(),
+        result_json: z.string().nullable(),
+    })
+    .strict();
+
 export function initializeSqliteOpsSchema(db: DatabaseSync): void {
     db.exec(`
     CREATE TABLE IF NOT EXISTS services (
@@ -109,6 +138,29 @@ export function initializeSqliteOpsSchema(db: DatabaseSync): void {
       title TEXT NOT NULL,
       content TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS approvals (
+      approval_id TEXT PRIMARY KEY NOT NULL,
+      request_id TEXT NOT NULL UNIQUE,
+      conversation_id TEXT NOT NULL,
+      operation TEXT NOT NULL CHECK (operation IN ('open_incident', 'resolve_incident')),
+      arguments_json TEXT NOT NULL,
+      summary TEXT NOT NULL CHECK (length(trim(summary)) > 0),
+      status TEXT NOT NULL CHECK (status IN ('pending', 'approved', 'denied')),
+      created_at TEXT NOT NULL,
+      decided_at TEXT,
+      result_json TEXT,
+      CHECK (
+        (status = 'pending' AND decided_at IS NULL AND result_json IS NULL)
+        OR
+        (status = 'approved' AND decided_at IS NOT NULL AND result_json IS NOT NULL)
+        OR
+        (status = 'denied' AND decided_at IS NOT NULL AND result_json IS NULL)
+      )
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_approvals_status_created_at
+      ON approvals (status, created_at);
   `);
 }
 
@@ -184,6 +236,25 @@ function parseRunbook(row: unknown): Runbook {
     return RunbookSchema.parse(RunbookRowSchema.parse(row));
 }
 
+function parseApprovalRow(row: unknown): ApprovalIntentRecord {
+    const parsed = ApprovalRowSchema.parse(row);
+    return ApprovalIntentRecordSchema.parse({
+        approvalId: parsed.approval_id,
+        requestId: parsed.request_id,
+        conversationId: parsed.conversation_id,
+        operation: parsed.operation,
+        arguments: JSON.parse(parsed.arguments_json) as unknown,
+        summary: parsed.summary,
+        status: parsed.status,
+        createdAt: parsed.created_at,
+        decidedAt: parsed.decided_at,
+        result:
+            parsed.result_json === null
+                ? null
+                : JSON.parse(parsed.result_json) as unknown,
+    });
+}
+
 interface SqliteStatements {
     listServices: StatementSync;
     listAlerts: StatementSync;
@@ -196,11 +267,14 @@ interface SqliteStatements {
     findIncident: StatementSync;
     resolveIncident: StatementSync;
     findRunbook: StatementSync;
+    insertApproval: StatementSync;
+    findApproval: StatementSync;
+    decideApproval: StatementSync;
 }
 
 export const DEFAULT_OPSPILOT_DB_PATH = "./data/opspilot.db";
 
-export class SqliteOpsStore implements OpsStore {
+export class SqliteOpsStore implements OpsStore, ApprovalStore {
     private readonly db: DatabaseSync;
     private readonly statements: SqliteStatements;
     private closed = false;
@@ -276,6 +350,22 @@ export class SqliteOpsStore implements OpsStore {
                 `SELECT services.name AS service, runbooks.title, runbooks.content
          FROM runbooks JOIN services ON services.id = runbooks.service_id
          WHERE services.name = ? COLLATE NOCASE`,
+            ),
+            insertApproval: this.db.prepare(
+                `INSERT INTO approvals (
+                   approval_id, request_id, conversation_id, operation,
+                   arguments_json, summary, status, created_at, decided_at, result_json
+                 ) VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, NULL, NULL)`,
+            ),
+            findApproval: this.db.prepare(
+                `SELECT approval_id, request_id, conversation_id, operation,
+                        arguments_json, summary, status, created_at, decided_at, result_json
+                 FROM approvals WHERE approval_id = ?`,
+            ),
+            decideApproval: this.db.prepare(
+                `UPDATE approvals
+                 SET status = ?, decided_at = ?, result_json = ?
+                 WHERE approval_id = ? AND status = 'pending'`,
             ),
         };
     }
@@ -356,6 +446,111 @@ export class SqliteOpsStore implements OpsStore {
         if (!row)
             throw new UnknownRunbookError(`No runbook for service: ${name}`);
         return parseRunbook(row);
+    }
+
+    createApprovalIntent(input: ApprovalIntentCreate): ApprovalIntentRecord {
+        const approval = ApprovalIntentCreateSchema.parse(input);
+        const approvalId = `approval-${randomUUID()}`;
+        const createdAt = new Date().toISOString();
+        this.statements.insertApproval.run(
+            approvalId,
+            approval.requestId,
+            approval.conversationId,
+            approval.operation,
+            JSON.stringify(approval.arguments),
+            approval.summary,
+            createdAt,
+        );
+        const persisted = this.getApproval(approvalId);
+        if (!persisted) {
+            throw new Error("Approval intent was not persisted.");
+        }
+        return persisted;
+    }
+
+    getApproval(approvalId: string): ApprovalIntentRecord | null {
+        const id = z.string().trim().min(1).parse(approvalId);
+        const row = this.statements.findApproval.get(id);
+        return row === undefined ? null : parseApprovalRow(row);
+    }
+
+    decideApproval(
+        approvalId: string,
+        decision: ApprovalDecision,
+    ): ApprovalStoreDecision {
+        const id = z.string().trim().min(1).parse(approvalId);
+        const parsedDecision = ApprovalDecisionSchema.parse(decision);
+        this.db.exec("BEGIN IMMEDIATE");
+        try {
+            const approval = this.getApproval(id);
+            if (!approval) {
+                this.db.exec("COMMIT");
+                return { kind: "not_found" };
+            }
+
+            if (approval.status !== "pending") {
+                const requestedStatus =
+                    parsedDecision === "approve" ? "approved" : "denied";
+                const outcome =
+                    approval.status === requestedStatus
+                        ? ApprovalStoreDecisionSchema.parse({
+                              kind: "decided",
+                              approvalId: id,
+                              status: approval.status,
+                              ...(approval.result ? { result: approval.result } : {}),
+                          })
+                        : ApprovalStoreDecisionSchema.parse({
+                              kind: "conflict",
+                              status: approval.status,
+                          });
+                this.db.exec("COMMIT");
+                return outcome;
+            }
+
+            let result: Incident | undefined;
+            if (parsedDecision === "approve") {
+                const intent = ApprovalIntentSchema.parse({
+                    operation: approval.operation,
+                    arguments: approval.arguments,
+                });
+                result =
+                    intent.operation === "open_incident"
+                        ? this.openIncident(
+                              intent.arguments.title,
+                              intent.arguments.service,
+                              intent.arguments.severity,
+                          )
+                        : this.resolveIncident(intent.arguments.id);
+            }
+
+            const status = parsedDecision === "approve" ? "approved" : "denied";
+            const update = this.statements.decideApproval.run(
+                status,
+                new Date().toISOString(),
+                result ? JSON.stringify(result) : null,
+                id,
+            );
+            if (Number(update.changes) !== 1) {
+                throw new Error("Approval is missing or has already been decided.");
+            }
+            this.db.exec("COMMIT");
+            return ApprovalStoreDecisionSchema.parse({
+                kind: "decided",
+                approvalId: id,
+                status,
+                ...(result ? { result } : {}),
+            });
+        } catch (error) {
+            try {
+                this.db.exec("ROLLBACK");
+            } catch (rollbackError) {
+                throw new AggregateError(
+                    [error, rollbackError],
+                    "Approval decision failed and its transaction could not be rolled back.",
+                );
+            }
+            throw error;
+        }
     }
 
     close(): void {

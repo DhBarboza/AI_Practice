@@ -69,12 +69,72 @@ export const ResolveIncidentInputSchema = z
   .object({ id: z.string().trim().min(1) })
   .strict();
 
+export const ApprovalOperationSchema = z.enum([
+  "open_incident",
+  "resolve_incident",
+]);
+
+export const ApprovalIntentProposalSchema = z.discriminatedUnion("operation", [
+  z
+    .object({
+      operation: z.literal("open_incident"),
+      arguments: OpenIncidentInputSchema,
+    })
+    .strict(),
+  z
+    .object({
+      operation: z.literal("resolve_incident"),
+      arguments: ResolveIncidentInputSchema,
+    })
+    .strict(),
+]);
+
+export const ApprovalIntentOutcomeSchema = z
+  .object({
+    kind: z.enum(["pending", "blocked"]),
+    approvalId: z.string().trim().min(1).optional(),
+    summary: z.string().trim().min(1),
+  })
+  .strict();
+
+export type ApprovalIntentProposal = z.infer<
+  typeof ApprovalIntentProposalSchema
+>;
+export type ApprovalIntentOutcome = z.infer<
+  typeof ApprovalIntentOutcomeSchema
+>;
+export type ApprovalIntentRecorder = (input: {
+  requestId: string;
+  conversationId: string;
+} & ApprovalIntentProposal) => Promise<ApprovalIntentOutcome>;
+
+const ApprovalIntentRecorderSchema = z.custom<ApprovalIntentRecorder>(
+  (value) => typeof value === "function",
+);
+
+export const ApprovalRequestContextSchema = z
+  .object({
+    requestId: z.string().trim().min(1),
+    recordIntent: ApprovalIntentRecorderSchema,
+  })
+  .strict();
+
+export const ApprovalContextSchema = ApprovalRequestContextSchema.extend({
+  conversationId: z.string().trim().min(1),
+});
+
+export type ApprovalRequestContext = z.infer<
+  typeof ApprovalRequestContextSchema
+>;
+export type ApprovalContext = z.infer<typeof ApprovalContextSchema>;
+
 export const ReasoningInputSchema = z
   .object({
     input: z.string().trim().min(1),
     maxIterations: z.number().int().positive(),
     userId: z.string().trim().min(1).optional(),
     contextSources: ContextSourceTextsSchema.optional(),
+    approvalContext: ApprovalContextSchema.optional(),
   })
   .strict();
 

@@ -5,6 +5,11 @@ import {
   MemoryUserIdSchema,
 } from "../memory/memory-store.js";
 import type { MemoryStore } from "../memory/memory-store.js";
+import {
+  ApprovalContextSchema,
+  ApprovalIntentOutcomeSchema,
+} from "./types.js";
+import type { ApprovalContext, ApprovalIntentProposal } from "./types.js";
 import { defaultOpsStore } from "./store.js";
 import { fetchProviderStatus, ProviderSchema } from "./provider-status.js";
 import {
@@ -111,9 +116,28 @@ export function createOpsTools(
   store: OpsStore = defaultOpsStore,
   allowToolCall?: ToolCallLimiter,
   doFetch: typeof fetch = fetch,
+  approvalContextInput?: ApprovalContext,
 ) {
   const isAllowed = (name: string, args: Record<string, unknown>) =>
     allowToolCall?.(name, args) ?? true;
+  const approvalContext =
+    approvalContextInput === undefined
+      ? undefined
+      : ApprovalContextSchema.parse(approvalContextInput);
+
+  async function requestApproval(
+    proposal: ApprovalIntentProposal,
+  ): Promise<string | null> {
+    if (!approvalContext) return null;
+    const outcome = ApprovalIntentOutcomeSchema.parse(
+      await approvalContext.recordIntent({
+        requestId: approvalContext.requestId,
+        conversationId: approvalContext.conversationId,
+        ...proposal,
+      }),
+    );
+    return JSON.stringify(outcome);
+  }
 
   const listAlerts = tool(
     async ({ status }) => {
@@ -139,6 +163,11 @@ export function createOpsTools(
       if (!isAllowed("open_incident", args)) {
         return "Iteration limit reached; this tool call was not executed.";
       }
+      const approval = await requestApproval({
+        operation: "open_incident",
+        arguments: args,
+      });
+      if (approval !== null) return approval;
       return JSON.stringify(
         IncidentSchema.parse(store.openIncident(title, service, severity)),
       );
@@ -157,6 +186,11 @@ export function createOpsTools(
       if (!isAllowed("resolve_incident", args)) {
         return "Iteration limit reached; this tool call was not executed.";
       }
+      const approval = await requestApproval({
+        operation: "resolve_incident",
+        arguments: args,
+      });
+      if (approval !== null) return approval;
       return JSON.stringify(
         IncidentSchema.parse(store.resolveIncident(id)),
       );
@@ -234,9 +268,10 @@ export function createChatOpsTools(
   allowToolCall: ToolCallLimiter | undefined,
   doFetch: typeof fetch,
   memoryContext: ChatMemoryContext,
+  approvalContext?: ApprovalContext,
 ) {
   return [
-    ...createOpsTools(store, allowToolCall, doFetch),
+    ...createOpsTools(store, allowToolCall, doFetch, approvalContext),
     createForgetPreferenceTool(memoryContext, allowToolCall),
   ] as const;
 }

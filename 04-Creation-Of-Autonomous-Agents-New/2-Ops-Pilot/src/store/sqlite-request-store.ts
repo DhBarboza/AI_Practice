@@ -96,6 +96,16 @@ function parseRequestRow(row: unknown): RequestRecord {
 }
 
 export function initializeSqliteRequestSchema(db: DatabaseSync): void {
+  const existingRequestTable = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'requests'")
+    .get();
+  if (existingRequestTable !== undefined) {
+    const schema = z.object({ sql: z.string() }).parse(existingRequestTable).sql;
+    if (!schema.includes("'pending_approval'")) {
+      migrateRequestStatus(db);
+    }
+  }
+
   db.exec(`
     CREATE TABLE IF NOT EXISTS requests (
       id TEXT PRIMARY KEY NOT NULL,
@@ -104,7 +114,7 @@ export function initializeSqliteRequestSchema(db: DatabaseSync): void {
       model_used TEXT,
       prompt_tokens INTEGER CHECK (prompt_tokens IS NULL OR prompt_tokens >= 0),
       latency_ms REAL CHECK (latency_ms IS NULL OR latency_ms >= 0),
-      status TEXT NOT NULL CHECK (status IN ('in_progress', 'ok', 'error', 'timeout')),
+      status TEXT NOT NULL CHECK (status IN ('in_progress', 'ok', 'pending_approval', 'error', 'timeout')),
       started_at TEXT NOT NULL,
       completed_at TEXT,
       http_status INTEGER CHECK (http_status IS NULL OR http_status BETWEEN 100 AND 599),
@@ -116,6 +126,7 @@ export function initializeSqliteRequestSchema(db: DatabaseSync): void {
         (status != 'in_progress' AND completed_at IS NOT NULL AND http_status IS NOT NULL)
       ),
       CHECK (status != 'ok' OR (http_status = 200 AND metrics_json IS NOT NULL)),
+      CHECK (status != 'pending_approval' OR (http_status = 202 AND metrics_json IS NOT NULL)),
       CHECK (status != 'timeout' OR http_status = 504),
       CHECK (status != 'error' OR http_status != 200)
     );
@@ -133,6 +144,70 @@ export function initializeSqliteRequestSchema(db: DatabaseSync): void {
     CREATE INDEX IF NOT EXISTS idx_requests_started_at
       ON requests (started_at);
   `);
+}
+
+function migrateRequestStatus(db: DatabaseSync): void {
+  const foreignKeyState = z
+    .object({ foreign_keys: z.number().int().min(0).max(1) })
+    .parse(db.prepare("PRAGMA foreign_keys").get()).foreign_keys;
+  db.exec("PRAGMA foreign_keys = OFF");
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    db.exec(`
+      CREATE TABLE requests_next (
+        id TEXT PRIMARY KEY NOT NULL,
+        user_id TEXT,
+        route TEXT CHECK (route IS NULL OR route IN ('react', 'plan-and-execute', 'reflect')),
+        model_used TEXT,
+        prompt_tokens INTEGER CHECK (prompt_tokens IS NULL OR prompt_tokens >= 0),
+        latency_ms REAL CHECK (latency_ms IS NULL OR latency_ms >= 0),
+        status TEXT NOT NULL CHECK (status IN ('in_progress', 'ok', 'pending_approval', 'error', 'timeout')),
+        started_at TEXT NOT NULL,
+        completed_at TEXT,
+        http_status INTEGER CHECK (http_status IS NULL OR http_status BETWEEN 100 AND 599),
+        metrics_json TEXT,
+        failure_category TEXT,
+        CHECK (
+          (status = 'in_progress' AND completed_at IS NULL AND http_status IS NULL)
+          OR
+          (status != 'in_progress' AND completed_at IS NOT NULL AND http_status IS NOT NULL)
+        ),
+        CHECK (status != 'ok' OR (http_status = 200 AND metrics_json IS NOT NULL)),
+        CHECK (status != 'pending_approval' OR (http_status = 202 AND metrics_json IS NOT NULL)),
+        CHECK (status != 'timeout' OR http_status = 504),
+        CHECK (status != 'error' OR http_status != 200)
+      );
+      INSERT INTO requests_next (
+        id, user_id, route, model_used, prompt_tokens, latency_ms, status,
+        started_at, completed_at, http_status, metrics_json, failure_category
+      )
+      SELECT
+        id, user_id, route, model_used, prompt_tokens, latency_ms, status,
+        started_at, completed_at, http_status, metrics_json, failure_category
+      FROM requests;
+      DROP TABLE requests;
+      ALTER TABLE requests_next RENAME TO requests;
+      CREATE INDEX IF NOT EXISTS idx_requests_started_at
+        ON requests (started_at);
+    `);
+    db.exec("COMMIT");
+  } catch (error) {
+    try {
+      db.exec("ROLLBACK");
+    } catch (rollbackError) {
+      throw new AggregateError(
+        [error, rollbackError],
+        "Request schema migration failed and could not be rolled back.",
+      );
+    }
+    throw error;
+  } finally {
+    db.exec(
+      foreignKeyState === 1
+        ? "PRAGMA foreign_keys = ON"
+        : "PRAGMA foreign_keys = OFF",
+    );
+  }
 }
 
 export class SqliteRequestStore implements RequestStore {

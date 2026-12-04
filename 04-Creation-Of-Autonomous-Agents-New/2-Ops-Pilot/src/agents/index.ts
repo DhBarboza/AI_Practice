@@ -44,3 +44,9 @@ export type {
   ProductionGraphRoute,
   RouteClassifier,
 } from "./production-graph.js";
+export type {
+  ApprovalContext,
+  ApprovalIntentOutcome,
+  ApprovalIntentProposal,
+  ApprovalRequestContext,
+} from "./types.js";
