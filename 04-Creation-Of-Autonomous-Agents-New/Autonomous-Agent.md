@@ -3046,7 +3046,57 @@ da API; base /opspilot/; CORS
 #### Outputs:
 
 ```md
+**Modificados:**
 
+- 2-Ops-Pilot/package-lock.json
+- 2-Ops-Pilot/package.json
+- 2-Ops-Pilot/specs/017-war-room-web/plan.md
+- 2-Ops-Pilot/specs/017-war-room-web/quickstart.md
+- 2-Ops-Pilot/specs/017-war-room-web/tasks.md
+- 2-Ops-Pilot/src/agents/index.ts
+- 2-Ops-Pilot/src/agents/plan-and-execute.test.ts
+- 2-Ops-Pilot/src/agents/plan-and-execute.ts
+- 2-Ops-Pilot/src/agents/production-graph.test.ts
+- 2-Ops-Pilot/src/agents/production-graph.ts
+- 2-Ops-Pilot/src/agents/react.ts
+- 2-Ops-Pilot/src/agents/tools.test.ts
+- 2-Ops-Pilot/src/agents/tools.ts
+- 2-Ops-Pilot/src/agents/types.ts
+- 2-Ops-Pilot/src/http/cors-config.test.ts
+- 2-Ops-Pilot/src/http/cors-config.ts
+- 2-Ops-Pilot/src/http/server.test.ts
+- 2-Ops-Pilot/src/http/server.ts
+- 2-Ops-Pilot/src/services/approval-service.test.ts
+- 2-Ops-Pilot/src/services/approval-service.ts
+- 2-Ops-Pilot/src/services/request-stats-service.test.ts
+- 2-Ops-Pilot/src/store/approval-store.ts
+- 2-Ops-Pilot/src/store/request-store.ts
+- 2-Ops-Pilot/src/store/sqlite-ops-store.test.ts
+- 2-Ops-Pilot/src/store/sqlite-ops-store.ts
+- 2-Ops-Pilot/src/store/sqlite-request-store.test.ts
+- 2-Ops-Pilot/src/store/sqlite-request-store.ts
+- 2-Ops-Pilot/web/index.html
+- 2-Ops-Pilot/web/package.json
+- 2-Ops-Pilot/web/src/App.tsx
+- 2-Ops-Pilot/web/src/api/client.test.ts
+- 2-Ops-Pilot/web/src/api/client.ts
+- 2-Ops-Pilot/web/src/api/schemas.test.ts
+- 2-Ops-Pilot/web/src/api/schemas.ts
+- 2-Ops-Pilot/web/src/components/ApprovalCard.test.ts
+- 2-Ops-Pilot/web/src/components/ApprovalCard.tsx
+- 2-Ops-Pilot/web/src/components/Chat.tsx
+- 2-Ops-Pilot/web/src/components/SettingsDialog.test.ts
+- 2-Ops-Pilot/web/src/components/SettingsDialog.tsx
+- 2-Ops-Pilot/web/src/components/TraceDisclosure.test.ts
+- 2-Ops-Pilot/web/src/components/TraceDisclosure.tsx
+- 2-Ops-Pilot/web/src/main.tsx
+- 2-Ops-Pilot/web/src/state/chat-state.test.ts
+- 2-Ops-Pilot/web/src/state/chat-state.ts
+- 2-Ops-Pilot/web/src/state/settings.test.ts
+- 2-Ops-Pilot/web/src/state/settings.ts
+- 2-Ops-Pilot/web/src/styles/app.css
+- 2-Ops-Pilot/web/tsconfig.json
+- 2-Ops-Pilot/web/vite.config.ts
 ```
 
 ### **Deploy**:
