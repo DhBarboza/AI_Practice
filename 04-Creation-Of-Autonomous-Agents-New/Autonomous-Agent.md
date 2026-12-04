@@ -3113,7 +3113,10 @@ upload-pages-artifact + deploy-pages, permissions, README (atualizar)
 #### Outputs:
 
 ```md
+**Criados:**
 
+- 2-Ops-Pilot/specs/018-github-pages-deploy/checklists/requirements.md
+- 2-Ops-Pilot/specs/018-github-pages-deploy/spec.md
 ```
 
 ### 2. Prompt - Plan:
@@ -3121,7 +3124,7 @@ upload-pages-artifact + deploy-pages, permissions, README (atualizar)
 #### Input:
 
 ```md
-/speckit.plan 017
+/speckit.plan 018-github-pages-deploy
 ```
 
 #### Outputs:
@@ -3135,7 +3138,7 @@ upload-pages-artifact + deploy-pages, permissions, README (atualizar)
 #### Input:
 
 ```md
-/speckit.tasks 017
+/speckit.tasks 0018-github-pages-deploy
 ```
 
 #### Outputs:
@@ -3149,7 +3152,7 @@ upload-pages-artifact + deploy-pages, permissions, README (atualizar)
 #### Input:
 
 ```md
-/speckit.implement 017
+/speckit.implement 018-github-pages-deploy
 ```
 
 #### Outputs:
