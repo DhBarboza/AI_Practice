@@ -3178,7 +3178,7 @@ upload-pages-artifact + deploy-pages, permissions, README (atualizar)
 
 Habilitar no github o Pages
 
-### 1. Prompt:
+### Prompt:
 
 #### Input:
 
@@ -3204,3 +3204,5 @@ Confirmado: `vite.config.ts` usa `base: "/opspilot/"`.
 
 O build de produção foi validado com sucesso.
 ```
+
+Usar o Cloudflare Tunnel, para testar o backend local
