@@ -3130,7 +3130,14 @@ upload-pages-artifact + deploy-pages, permissions, README (atualizar)
 #### Outputs:
 
 ```md
+**Criados:**
 
+- 2-Ops-Pilot/specs/018-github-pages-deploy/contracts/github-pages-workflow.md
+- 2-Ops-Pilot/specs/018-github-pages-deploy/contracts/published-site.md
+- 2-Ops-Pilot/specs/018-github-pages-deploy/data-model.md
+- 2-Ops-Pilot/specs/018-github-pages-deploy/plan.md
+- 2-Ops-Pilot/specs/018-github-pages-deploy/quickstart.md
+- 2-Ops-Pilot/specs/018-github-pages-deploy/research.md
 ```
 
 ### 3. Prompt - Task:
@@ -3144,7 +3151,7 @@ upload-pages-artifact + deploy-pages, permissions, README (atualizar)
 #### Outputs:
 
 ```md
-
+- 2-Ops-Pilot/specs/018-github-pages-deploy/tasks.md
 ```
 
 ### 4. Prompt - Implement:
@@ -3160,3 +3167,5 @@ upload-pages-artifact + deploy-pages, permissions, README (atualizar)
 ```md
 
 ```
+
+## PUBLICANDO A WAR ROOM NO GITHUB PAGES
