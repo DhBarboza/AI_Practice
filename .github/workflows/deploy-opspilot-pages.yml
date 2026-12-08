@@ -1,0 +1,95 @@
+name: Deploy OpsPilot to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "04-Creation-Of-Autonomous-Agents-New/2-Ops-Pilot/**"
+      - ".github/workflows/deploy-opspilot-pages.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build Pages artifact
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Reject manual runs outside main
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+        shell: bash
+        run: |
+          echo "Manual Pages deployment is only allowed from main."
+          exit 1
+
+      - name: Check out source
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: 04-Creation-Of-Autonomous-Agents-New/2-Ops-Pilot/package-lock.json
+
+      - name: Install locked dependencies
+        working-directory: 04-Creation-Of-Autonomous-Agents-New/2-Ops-Pilot
+        run: npm ci
+
+      - name: Typecheck
+        working-directory: 04-Creation-Of-Autonomous-Agents-New/2-Ops-Pilot
+        run: npm run typecheck
+
+      - name: Test
+        working-directory: 04-Creation-Of-Autonomous-Agents-New/2-Ops-Pilot
+        run: npm test
+
+      - name: Build production web application
+        working-directory: 04-Creation-Of-Autonomous-Agents-New/2-Ops-Pilot
+        env:
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: npm run web:build
+
+      - name: Stage Pages artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -rf _pages
+          mkdir -p _pages/opspilot
+          cp 04-Creation-Of-Autonomous-Agents-New/2-Ops-Pilot/web/pages-root.html _pages/index.html
+          cp -R 04-Creation-Of-Autonomous-Agents-New/2-Ops-Pilot/web/dist/. _pages/opspilot/
+
+      - name: Verify artifact layout
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f _pages/index.html
+          test -f _pages/opspilot/index.html
+          test -d _pages/opspilot/assets
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: _pages
+
+  deploy:
+    name: Publish to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Deploy Pages artifact
+        id: deployment
+        uses: actions/deploy-pages@v5

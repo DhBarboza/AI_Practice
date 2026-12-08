@@ -3165,7 +3165,30 @@ upload-pages-artifact + deploy-pages, permissions, README (atualizar)
 #### Outputs:
 
 ```md
-
+- .github/workflows/deploy-opspilot-pages.yml
+- 2-Ops-Pilot/README.md
+- 2-Ops-Pilot/specs/018-github-pages-deploy/tasks.md
+- 2-Ops-Pilot/web/pages-root.html
+- 2-Ops-Pilot/web/src/deployment-base.test.ts
+- 2-Ops-Pilot/web/src/deployment-base.ts
+- 2-Ops-Pilot/web/vite.config.ts
 ```
 
 ## PUBLICANDO A WAR ROOM NO GITHUB PAGES
+
+Habilitar no github o Pages
+
+### 1. Prompt:
+
+#### Input:
+
+```md
+Crie .github/workflows/deploy.yml para publicar a pasta web/ no GitHub Pages: dispara em push na main; job build com Node 22, npm ci e npm run build dentro de web/, e actions/upload-pages-artifact com path: web/dist; job deploy com actions/deploy-pages e environment: github-pages; permissions: contents: read, pages: write, id-token: write.
+Confirme que web/vite.config.ts tem base: '/opspilot/'.
+```
+
+#### Outputs:
+
+```md
+
+```
