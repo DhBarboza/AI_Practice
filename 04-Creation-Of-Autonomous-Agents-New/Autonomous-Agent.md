@@ -3206,3 +3206,121 @@ O build de produção foi validado com sucesso.
 ```
 
 Usar o Cloudflare Tunnel, para testar o backend local
+
+## IMPLEMENTANDO MULTI AGENTES
+
+Implementar a execução paralela de atividades, com definição clara de papéis e responsabilidades para cada agente, otimizando a distribuição das tarefas, reduzindo gargalos e aumentando a eficiência operacional. O objetivo é promover uma atuação colaborativa, na qual cada agente contribua com suas especialidades de forma coordenada, garantindo entregas integradas, consistentes e alinhadas à dinâmica de trabalho em equipe.
+
+- **Supervisor (Coordenador):** Acompanha o andamento das tarefas, monitora o fluxo de trabalho e coordena a atuação dos agentes, definindo prioridades e direcionando cada atividade ao responsável mais adequado.
+- **Analista:** Realiza o levantamento, a coleta e a análise dos fatos ocorridos durante o plantão, identificando eventos relevantes, problemas e possíveis impactos.
+- **Planejador:** Analisa as informações levantadas pelo Analista e as transforma em um plano de ação estruturado, definindo prioridades, etapas e direcionamentos para a resolução dos problemas.
+- **Executor:** Responsável por colocar o plano de ação em prática, realizando a abertura, o tratamento, o acompanhamento e a resolução dos incidentes identificados.
+
+A arquitetura multiagente será construída de forma incremental sobre a base já existente (como o grafo da Unidade 6, as _tools_, a memória compartilhada e o roteador), reorganizando papéis e responsabilidades sem reinventar a roda.
+
+Ao final desta etapa, o objetivo é ter um time multiagente estruturado, auditável e avaliado não apenas pela capacidade de resolver cenários mais complexos, mas também pelo **trade-off entre custo e qualidade/complexidade**.
+
+---
+
+### Padrões Arquiteturais do Time Multiagente
+
+- **Executor de Ação:** Componente responsável por colocar o plano em prática, abrindo e conduzindo incidentes de ponta a ponta.
+- **Handoff Auditável:** Toda transferência de trabalho ou contexto de um agente para outro constitui um _handoff_ e deve ser registrada no **trace** para auditoria e rastreabilidade posterior.
+- **Blackboard (Quadro Compartilhado):** Espaço comum de anotações onde cada agente registra o que produziu e lê os artefatos ou achados deixados pelos demais. Na nossa arquitetura, esse papel corresponde ao **estado do grafo**.
+- **Consenso e Arbitragem (Juiz):** Quando dois agentes divergem, aplica-se um padrão de consenso: a partir de pareceres independentes, um agente **juiz** arbitra e decide qual posição prevalece com base em critérios ou fundamentos explícitos.
+- **Avaliação de Custo vs. Ganho:** Medir o custo operacional da execução multiagente. Espera-se aumento de custo em relação a fluxos mais simples, mas justificado pela qualidade da resposta e pela viabilidade de lidar com cenários mais complexos que antes não eram possíveis.
+
+---
+
+### Reaproveitamento da Base Existente
+
+A transição para multiagente é complementar ao que já foi construído e ganha simplicidade quando bem orquestrada por _prompts_ e composição de grafo:
+
+| Elemento do Time                        | Base Existente                         | Como se Integra / Evolui                                                                           |
+| --------------------------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| **Quadro Compartilhado (_Blackboard_)** | Estado do grafo                        | Funciona como espaço comum de leitura e escrita entre os agentes                                   |
+| **Supervisor**                          | Pseudo-supervisor / Grafo da Unidade 6 | Entra como um nó adicional no grafo para coordenação e direcionamento                              |
+| **Papéis dos Agentes**                  | _Tools_ já criadas                     | Reorganização das capacidades existentes em funções especializadas (incluindo o executor e o juiz) |
+| **Memória Compartilhada**               | Camada de memória já implementada      | Reaproveitada para persistência e compartilhamento de contexto                                     |
+| **Roteamento**                          | Roteador existente                     | Ganha uma nova rota dedicada para interação com o time multiagente                                 |
+
+---
+
+### Roteiro de Execução
+
+1. **Padrões e Especificação (_Spec_):** Definir os padrões de coordenação (_handoff_, _blackboard_, consenso/juiz) e redigir a _spec_ do time.
+2. **Implementação:** Materializar o time no grafo (nó supervisor, estado como _blackboard_, _handoffs_ instrumentados no _trace_, lógica de arbitragem e rota no roteador).
+3. **Execução em Cenários Reais/Complexos:** Ver o time operando na prática, conduzindo incidentes e registrando _traces_.
+4. **Análise de Custo e Valor:** Medir o custo da solução e avaliar o retorno em qualidade e capacidade de resolver problemas complexos.
+
+---
+
+### Próximo Passo: A _Spec_ do Time
+
+Partindo direto para a **spec**, o ideal é formalizar:
+
+- **Papéis e responsabilidades** (ex.: Supervisor, Executor de Incidentes, Agentes Especialistas/Pareceristas, Juiz de Consenso).
+- **Esquema do _Blackboard_ (Estado do Grafo)** (o que cada agente escreve e lê).
+- **Regras de _Handoff_ e _Trace_** (gatilhos de transição e campos obrigatórios de auditoria).
+- **Critérios de Consenso/Arbitragem** (quando acionar o juiz e quais fundamentos orientam a decisão).
+- **Métricas de Custo e Sucesso** (latência, consumo de tokens/chamadas e critérios de resolução do incidente).
+
+### 1. Prompt - Specify:
+
+#### Input:
+
+```md
+/speckit.specify
+```
+
+#### Outputs:
+
+```md
+
+```
+
+### 2. Prompt - Plan:
+
+#### Input:
+
+```md
+/speckit.plan [folder_name]
+```
+
+#### Outputs:
+
+```md
+
+```
+
+### 3. Prompt - Task:
+
+#### Input:
+
+```md
+/speckit.tasks [folder_name]
+```
+
+#### Outputs:
+
+```md
+
+```
+
+### 4. Prompt - Implement:
+
+#### Input:
+
+````md
+/speckit.implement [folder_name]
+
+```ts
+
+```
+````
+
+#### Outputs:
+
+```md
+
+```
