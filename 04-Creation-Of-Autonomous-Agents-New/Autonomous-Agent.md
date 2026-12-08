@@ -3190,5 +3190,17 @@ Confirme que web/vite.config.ts tem base: '/opspilot/'.
 #### Outputs:
 
 ```md
+Criado `.github/workflows/deploy.yml`.
 
+- Dispara em pushes na `main`
+- Usa Node.js 22
+- Executa `npm ci` na raiz do workspace
+- Executa `npm run build` em `web/`
+- Faz upload de `web/dist`
+- Faz deploy com `github-pages`
+- Configura `contents: read`, `pages: write` e `id-token: write`
+
+Confirmado: `vite.config.ts` usa `base: "/opspilot/"`.
+
+O build de produção foi validado com sucesso.
 ```
