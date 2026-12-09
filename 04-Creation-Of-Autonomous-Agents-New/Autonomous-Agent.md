@@ -3286,7 +3286,7 @@ Papéis: analista (só leitura, não propõe), planejador (sem tools), executor 
 #### Input:
 
 ```md
-/speckit.plan 019
+/speckit.plan 019-team-mode
 ```
 
 #### Outputs:
@@ -3300,7 +3300,7 @@ Papéis: analista (só leitura, não propõe), planejador (sem tools), executor 
 #### Input:
 
 ```md
-/speckit.tasks [folder_name]
+/speckit.tasks 019-team-mode
 ```
 
 #### Outputs:
@@ -3314,7 +3314,7 @@ Papéis: analista (só leitura, não propõe), planejador (sem tools), executor 
 #### Input:
 
 ````md
-/speckit.implement [folder_name]
+/speckit.implement 019-team-mode
 
 ```ts
 // Exemplo de supervisor
