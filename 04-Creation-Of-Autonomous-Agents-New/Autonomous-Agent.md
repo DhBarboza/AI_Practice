@@ -3270,13 +3270,15 @@ Partindo direto para a **spec**, o ideal é formalizar:
 #### Input:
 
 ```md
-/speckit.specify
+/speckit.specify Modo equipe em `src/team/`: supervisor com `withStructuredOutput({ next, brief })` sobre um blackboard no estado.
+Papéis: analista (só leitura, não propõe), planejador (sem tools), executor (incidentes, sem bypass). Evento `handoff` no trace, renderizado no "Ver raciocínio". Rota `team`, teto 8.
 ```
 
 #### Outputs:
 
 ```md
-
+- 2-Ops-Pilot/specs/019-team-mode/checklists/requirements.md
+- 2-Ops-Pilot/specs/019-team-mode/spec.md
 ```
 
 ### 2. Prompt - Plan:
@@ -3284,7 +3286,7 @@ Partindo direto para a **spec**, o ideal é formalizar:
 #### Input:
 
 ```md
-/speckit.plan [folder_name]
+/speckit.plan 019
 ```
 
 #### Outputs:
@@ -3315,7 +3317,50 @@ Partindo direto para a **spec**, o ideal é formalizar:
 /speckit.implement [folder_name]
 
 ```ts
+// Exemplo de supervisor
 
+const nextSchema = z.object({
+    next: z.enum(["analista", "planejador", "executor", "done"]),
+    brief: z
+        .string()
+        .describe(
+            "brief de trabalho para o próximo papel (nó) ou resumo final se done",
+        ),
+});
+
+async function supervisor(state: typeof TeamState.State) {
+    const verdict = await createModel()
+        .withStructuredOutput(nextSchema)
+        .invoke([
+            ["system", SUPERVISOR_PROMPT],
+            ["user", blackboardAsText(state)],
+        ]);
+    emit({
+        type: "handoff",
+        from: "supervisor",
+        to: verdict.next,
+        brief: verdict.brief,
+    });
+    return {
+        next: verdict.next,
+        brief: verdict.brief,
+    };
+}
+
+// aresta condicional: (s) => s.next -> analista, executor, done
+```
+
+Prompt do analista:
+
+```
+Você é o ANALISTA do plantão. Sua única tarefa é produzir um briefing FACTUAL do
+estado atual, usando as ferramentas de leitura. Liste: alertas disparando (com data e severidade),
+incidentes recentes (abertos e resolvidos), runbooks relevantes, status dos provedores
+e lacunas/fatos conhecidos do time.
+NÃO proponha soluções.
+NÃO abra nem resolva nada.
+Formato: tópicos telegráficos. Seja cético: se um dado não está nas observações, não
+afirme.
 ```
 ````
 
