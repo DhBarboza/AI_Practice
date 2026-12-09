@@ -6,6 +6,7 @@ import { createReactStrategy, reactStrategy } from "./react.js";
 import type { OpsStore } from "./store.js";
 import type { ReasoningStrategy } from "./types.js";
 import type { MemoryStore } from "../memory/memory-store.js";
+import { createTeamStrategy, teamStrategy } from "../team/team-graph.js";
 
 export function createAgentRegistry(
   store?: OpsStore,
@@ -23,10 +24,14 @@ export function createAgentRegistry(
         ...(memoryStore ? { memoryStore } : {}),
       })
     : planAndExecuteStrategy;
+  const team = store
+    ? createTeamStrategy({ createStore: () => store })
+    : teamStrategy;
 
   return new Map([
     [react.name, react],
     [planAndExecute.name, planAndExecute],
+    [team.name, team],
   ]);
 }
 

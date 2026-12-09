@@ -59,6 +59,7 @@ import type { ResilientChatModel } from "./model.js";
 import { planAndExecuteStrategy } from "./plan-and-execute.js";
 import { reactStrategy } from "./react.js";
 import { withReflection } from "./reflection.js";
+import { teamStrategy } from "../team/team-graph.js";
 import type {
   ApprovalContext,
   ApprovalRequestContext,
@@ -81,7 +82,7 @@ export const ProductionGraphInputSchema = z
     message: z.string().trim().min(1),
     conversationId: ConversationIdSchema.optional(),
     strategyOverride: z
-      .enum(["react", "plan-and-execute", "reflect"])
+      .enum(["react", "plan-and-execute", "reflect", "team"])
       .optional(),
     reflectOverride: z.boolean().optional(),
     approvalRequestContext: ApprovalRequestContextSchema.optional(),
@@ -104,7 +105,7 @@ const ProductionContextSchema = z
 
 const RoutingSchema = z
   .object({
-    route: z.enum(["react", "plan-and-execute", "reflect"]),
+    route: z.enum(["react", "plan-and-execute", "reflect", "team"]),
     reason: z.string().trim().min(1),
     override: z.boolean(),
     llmCalls: z.number().int().nonnegative(),
@@ -119,6 +120,7 @@ export const ROUTER_SYSTEM_PROMPT =
   "| `react` | Direct tool execution, single-action lookups, current status checks, alert queries, simple metrics. | \"List all firing alerts\", \"Check health for payment-service\", \"What is the status of inc-42?\" |\n" +
   "| `plan-and-execute` | Multi-step procedures, multi-service diagnostics, sequenced incident actions, dependency resolution. | \"Investigate alert A, check related runbooks, and open an incident if critical\", \"Restart payment service and verify downstream checkout\" |\n" +
   "| `reflect` | High-stakes or critical operations, ambiguous multi-cause alerts, tasks explicitly demanding verification before response. | \"Resolve critical incident inc-99 and confirm stability\", \"Investigate possible data corruption in database cluster and verify safety\" |\n\n" +
+  "| `team` | Incident requests needing separate factual investigation, planning, and guarded incident execution. | \"Investigate the active incident, summarize evidence, and coordinate approved follow-up\" |\n\n" +
   "Output your choice as a structured object with route and reason.";
 
 export interface ProductionGraphDependencies {
@@ -143,6 +145,7 @@ function defaultStrategyRegistry(): ReadonlyMap<string, ReasoningStrategy> {
     ["react", reactStrategy],
     ["plan-and-execute", planAndExecuteStrategy],
     ["reflect", withReflection(reactStrategy)],
+    ["team", teamStrategy],
   ]);
 }
 
@@ -429,7 +432,9 @@ export function createProductionGraph(
       TraceEventSchema.parse({
         ...event,
         node:
-          route === "reflect" &&
+          event.type === "handoff"
+            ? event.node
+            : route === "reflect" &&
           ["react", "plan-and-execute", "reflect"].includes(event.node)
             ? event.node
             : route,
@@ -449,6 +454,7 @@ export function createProductionGraph(
       runStrategy(state, "plan-and-execute"),
     )
     .addNode("reflect", (state) => runStrategy(state, "reflect"))
+    .addNode("team", (state) => runStrategy(state, "team"))
     .addNode("response", async (state) => {
       const context = ProductionContextSchema.parse(state.preparedContext);
       const routing = RoutingSchema.parse(state.routing);
@@ -514,11 +520,13 @@ export function createProductionGraph(
         react: "react",
         "plan-and-execute": "plan-and-execute",
         reflect: "reflect",
+        team: "team",
       },
     )
     .addEdge("react", "response")
     .addEdge("plan-and-execute", "response")
     .addEdge("reflect", "response")
+    .addEdge("team", "response")
     .addEdge("response", END)
     .compile();
 

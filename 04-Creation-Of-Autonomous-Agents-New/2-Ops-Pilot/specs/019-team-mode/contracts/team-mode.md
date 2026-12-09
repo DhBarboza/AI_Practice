@@ -49,7 +49,7 @@ Each supervisor turn produces a validated structured decision:
 
 | Role | Input | Tools / authority | Output |
 |---|---|---|---|
-| `analyst` | Current blackboard and brief | Read-only context and non-incident read-only sources only. No incident operations, mutations, or action proposals. | Factual findings and uncertainties. |
+| `analyst` | Current blackboard and brief | Read-only alert and incident-history queries, runbooks, and provider status. No incident mutations or action proposals. | Factual findings and uncertainties. |
 | `planner` | Current blackboard and brief | No tools and no operational side effects. | An ordered proposed plan. |
 | `executor` | Current blackboard, plan, and brief | Incident-operation allowlist only. Mutations use the existing approval callback; no bypass or unrelated tools. | Actual operation outcomes, including pending/blocked results, without invented success. |
 

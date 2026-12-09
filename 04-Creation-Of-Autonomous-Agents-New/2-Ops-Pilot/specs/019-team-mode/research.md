@@ -47,9 +47,9 @@ Repository research was sufficient to resolve the implementation choices. The in
 
 ### 4. Enforce role capabilities with explicit tool allowlists
 
-**Decision**: The analyst can receive read-only non-incident tools, the planner receives no tools, and the executor receives only incident operations. Reuse current tool handlers and the injected approval callback. Do not expose mutating incident tools to the executor if an approval context is unavailable.
+**Decision**: The analyst can receive read-only alert, incident-history, runbook, and provider-status tools, the planner receives no tools, and the executor receives only incident operations. Reuse current tool handlers and the injected approval callback. Do not expose mutating incident tools to the executor if an approval context is unavailable.
 
-**Rationale**: The existing `createOpsTools` factory combines read-only and mutating tools. The incident mutation handlers already call `ApprovalContext.recordIntent`; reusing them preserves validation and approval semantics while an explicit allowlist prevents unrelated operations.
+**Rationale**: The existing `createOpsTools` factory combines read-only and mutating tools. Read-only incident history supports the factual analyst briefing, while incident mutation handlers already call `ApprovalContext.recordIntent`; reusing them preserves validation and approval semantics while explicit allowlists prevent unauthorized actions.
 
 **Alternatives considered**:
 - Give every role the existing complete tool list and rely on prompts: rejected because prompt instructions do not enforce tool access.

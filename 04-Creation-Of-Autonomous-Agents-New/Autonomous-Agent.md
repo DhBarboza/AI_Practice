@@ -3292,7 +3292,13 @@ Papéis: analista (só leitura, não propõe), planejador (sem tools), executor 
 #### Outputs:
 
 ```md
-
+- 2-Ops-Pilot/specs/019-team-mode/spec.md
+- 2-Ops-Pilot/specs/019-team-mode/checklists/requirements.md
+- 2-Ops-Pilot/specs/019-team-mode/plan.md
+- 2-Ops-Pilot/specs/019-team-mode/research.md
+- 2-Ops-Pilot/specs/019-team-mode/data-model.md
+- 2-Ops-Pilot/specs/019-team-mode/contracts/team-mode.md
+- 2-Ops-Pilot/specs/019-team-mode/quickstart.md
 ```
 
 ### 3. Prompt - Task:
@@ -3306,7 +3312,8 @@ Papéis: analista (só leitura, não propõe), planejador (sem tools), executor 
 #### Outputs:
 
 ```md
-
+- 2-Ops-Pilot/specs/019-team-mode/plan.md
+- 2-Ops-Pilot/specs/019-team-mode/tasks.md
 ```
 
 ### 4. Prompt - Implement:

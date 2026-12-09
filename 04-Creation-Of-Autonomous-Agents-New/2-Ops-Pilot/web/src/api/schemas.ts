@@ -100,6 +100,16 @@ const RouteTraceEventSchema = BaseTraceEventSchema
   })
   .strict();
 
+const TeamHandoffTraceEventSchema = BaseTraceEventSchema
+  .extend({
+    node: z.literal("team-supervisor"),
+    type: z.literal("handoff"),
+    source: z.literal("supervisor"),
+    destination: z.enum(["analyst", "planner", "executor"]),
+    brief: z.string().trim().min(1),
+  })
+  .strict();
+
 const KnownTraceEventSchema = z.discriminatedUnion("type", [
   ContentTraceEventSchema,
   ActionTraceEventSchema,
@@ -107,6 +117,7 @@ const KnownTraceEventSchema = z.discriminatedUnion("type", [
   SummarizeTraceEventSchema,
   FallbackTraceEventSchema,
   RouteTraceEventSchema,
+  TeamHandoffTraceEventSchema,
 ]);
 
 const knownTraceTypes = new Set([
@@ -119,6 +130,7 @@ const knownTraceTypes = new Set([
   "summarize",
   "fallback",
   "route",
+  "handoff",
 ]);
 
 const UnknownTraceEventSchema = BaseTraceEventSchema.extend({
@@ -145,7 +157,7 @@ export const ChatRequestSchema = z
     userId: z.string().trim().min(1),
     message: z.string().trim().min(1),
     conversationId: ConversationIdSchema.optional(),
-    strategy: z.enum(["react", "plan-and-execute", "reflect"]).optional(),
+    strategy: z.enum(["react", "plan-and-execute", "reflect", "team"]).optional(),
     reflect: z.boolean().optional(),
   })
   .strict();

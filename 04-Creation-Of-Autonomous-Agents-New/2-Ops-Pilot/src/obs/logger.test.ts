@@ -38,3 +38,28 @@ test("event logger rejects payload and raw-error fields", () => {
   assert.throws(() => LogMetadataSchema.parse(payloadMetadata));
   assert.throws(() => LogMetadataSchema.parse(rawErrorMetadata));
 });
+
+test("logger accepts the team route but rejects trace and blackboard payloads", () => {
+  assert.equal(
+    LogMetadataSchema.safeParse({
+      type: "done",
+      route: "team",
+    }).success,
+    true,
+  );
+  assert.equal(
+    LogMetadataSchema.safeParse({
+      type: "trace",
+      route: "team",
+      trace: [{ type: "handoff" }],
+    }).success,
+    false,
+  );
+  assert.equal(
+    LogMetadataSchema.safeParse({
+      type: "state",
+      blackboard: { requestContext: "private" },
+    }).success,
+    false,
+  );
+});

@@ -27,7 +27,7 @@ Add a bounded team execution strategy under `src/team/` and expose it as the `te
 **Constraints**:
 - Preserve the existing `ReasoningStrategy`, `ChatResponse`, approval, request-trace, and logging boundaries.
 - The supervisor decision has `next` and non-empty `brief` fields; `next` is a role or `finish`.
-- Analyst access is read-only and excludes incident operations; the planner receives no tools; only the executor may invoke incident operations.
+- Analyst access is read-only, including incident-history queries; the planner receives no tools; only the executor may invoke incident mutations.
 - The eighth dispatch is a hard boundary. Completion may be selected after it, but a ninth role is never invoked.
 - Add `team` to the relevant server, trace, request-record, logging, and web route schemas.
 - Do not add a dependency, database migration, endpoint, or secret.
@@ -60,6 +60,7 @@ specs/019-team-mode/
 ├── research.md
 ├── data-model.md
 ├── quickstart.md
+├── tasks.md
 └── contracts/
     └── team-mode.md
 ```
@@ -70,12 +71,16 @@ specs/019-team-mode/
 src/
 ├── team/
 │   ├── types.ts                 # Team decision, blackboard, role result, and trace schemas
+│   ├── types.test.ts            # Team schema boundaries and handoff counter validation
+│   ├── roles.ts                 # Structured supervisor and three role runners
 │   ├── tools.ts                 # Read-only analyst and incident-only executor tool allowlists
 │   ├── team-graph.ts            # Bounded supervisor/role workflow and ReasoningStrategy adapter
-│   └── team-graph.test.ts       # State transitions, roles, approvals, and handoff cap
+│   ├── team-graph.test.ts       # State transitions, route, and handoff cap
+│   └── tools.test.ts            # Tool allowlists and approval behavior
 ├── agents/
 │   ├── index.ts                 # Register team strategy with the existing agent registry
 │   ├── types.ts                 # Add team route and handoff to shared trace schemas
+│   ├── types.test.ts            # Route and handoff event validation
 │   ├── production-graph.ts      # Register/select team strategy and route
 │   ├── tools.ts                 # Reusable existing incident tool implementations
 │   └── production-graph.test.ts # Team route and outer-graph integration coverage
@@ -100,7 +105,7 @@ web/src/
 
 1. **Team integration**: Implement a LangGraph workflow in `src/team/` and adapt it to the existing `ReasoningStrategy` interface. Register it in the production graph so explicit overrides and automatic routing share the same execution path.
 2. **Supervisor and blackboard**: Keep one request-scoped blackboard in graph state. Call the existing model factory's `.withStructuredOutput(TeamSupervisorDecisionSchema)` for the supervisor's `next`/`brief` decision; validate every decision and role result. Append findings and outcomes rather than replacing earlier work. `finish` uses `brief` as the user-facing completion summary.
-3. **Role capability boundaries**: Give the analyst only read-only non-incident tools, the planner no tools, and the executor an explicit incident-tool allowlist. Reuse the current tool handlers and `ApprovalContext`; if approval context is unavailable, do not expose incident mutations to the executor.
+3. **Role capability boundaries**: Give the analyst read-only alert, incident-history, runbook, and provider-status tools, the planner no tools, and the executor an explicit incident-tool allowlist. Reuse the current tool handlers and `ApprovalContext`; if approval context is unavailable, do not expose incident mutations to the executor.
 4. **Handoff ceiling**: Increment the counter exactly when a role is dispatched. After the eighth dispatch, constrain the supervisor to `finish`; this completion decision is not a handoff. Never reset the count when dispatching a role again.
 5. **Trace and UI**: Add a strict `handoff` event to the shared server trace union and web schema. Attribute it to the team supervisor and include source, destination, and brief. Preserve existing event order and redaction; keep the disclosure's semantic list and generic typed-field rendering.
 6. **Route surfaces**: Extend the shared route decision, HTTP override validation, request completion route, logger metadata, and web request/trace schemas. Request-record validation derives its route from the shared route schema, so no request-store implementation change or database migration is needed.

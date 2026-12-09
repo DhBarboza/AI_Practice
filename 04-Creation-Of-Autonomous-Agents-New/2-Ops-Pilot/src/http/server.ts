@@ -68,6 +68,7 @@ const StrategyOverrideSchema = z.enum([
   "react",
   "plan-and-execute",
   "reflect",
+  "team",
 ]);
 const ApprovalDecisionRequestSchema = z
   .object({ decision: z.enum(["approve", "deny"]) })

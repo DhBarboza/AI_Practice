@@ -490,3 +490,93 @@ test("production graph includes context and router fallbacks without changing an
     conversationStore.close();
   }
 });
+
+test("production graph supports team routing and preserves team handoff attribution", async () => {
+  const conversationStore = new SqliteConversationStore(":memory:");
+  const strategyCalls: string[] = [];
+  let classifierCalls = 0;
+  const team: ReasoningStrategy = {
+    name: "team",
+    async run() {
+      strategyCalls.push("team");
+      return {
+        answer: "Team response.",
+        trace: [
+          {
+            node: "team-supervisor",
+            type: "handoff",
+            source: "supervisor",
+            destination: "analyst",
+            brief: "Collect factual evidence.",
+          },
+        ],
+        metrics: {
+          llmCalls: 1,
+          latencyMs: 1,
+          modelUsed: "test-model",
+          ...emptyContextMetrics(),
+        },
+      };
+    },
+  };
+  const graph = createProductionGraph({
+    conversationStore,
+    memoryStore: createMemoryStore(),
+    strategyRegistry: new Map([
+      ["team", team],
+      ["react", strategy("react", strategyCalls)],
+    ]),
+    routeClassifier: async () => {
+      classifierCalls += 1;
+      return { route: "team", reason: "Coordinate the investigation." };
+    },
+  });
+
+  try {
+    const automatic = await graph.invoke({
+      userId: "user-1",
+      message: "Investigate the active incident.",
+    });
+    const explicit = await graph.invoke({
+      userId: "user-1",
+      message: "Investigate the active incident.",
+      strategyOverride: "team",
+    });
+    const nonTeam = await graph.invoke({
+      userId: "user-1",
+      message: "List alerts.",
+      strategyOverride: "react",
+    });
+
+    assert.deepEqual(
+      automatic.trace.find((event) => event.type === "route"),
+      {
+        node: "router",
+        type: "route",
+        route: "team",
+        reason: "Coordinate the investigation.",
+        override: false,
+      },
+    );
+    assert.deepEqual(
+      automatic.trace.find((event) => event.type === "handoff"),
+      {
+        node: "team-supervisor",
+        type: "handoff",
+        source: "supervisor",
+        destination: "analyst",
+        brief: "Collect factual evidence.",
+      },
+    );
+    const explicitRoute = explicit.trace.find((event) => event.type === "route");
+    assert.equal(
+      explicitRoute?.type === "route" ? explicitRoute.override : false,
+      true,
+    );
+    assert.equal(nonTeam.answer, "react completed the request.");
+    assert.equal(classifierCalls, 1);
+    assert.deepEqual(strategyCalls, ["team", "team", "react"]);
+  } finally {
+    conversationStore.close();
+  }
+});

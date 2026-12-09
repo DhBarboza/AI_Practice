@@ -74,7 +74,7 @@ As an operator reviewing an answer, I want “Ver raciocínio” to show each ha
 - **FR-002**: The team supervisor MUST choose either the next role (`analyst`, `planner`, or `executor`) or completion in the `next` field, and MUST provide a non-empty `brief` with every decision.
 - **FR-003**: The team workflow MUST maintain a shared blackboard in its execution state containing the original request and available context, role findings, plan, incident-operation outcomes, and pending or completed approval status.
 - **FR-004**: Each dispatched role MUST receive the current blackboard and its supervisor-provided brief; role results MUST be added to the shared state without discarding earlier findings or outcomes.
-- **FR-005**: The analyst MUST be limited to read-only information available through its assigned context, the blackboard, and read-only sources outside incident operations. Its result MUST contain factual findings and uncertainty only, and MUST NOT propose a plan or operational action.
+- **FR-005**: The analyst MUST be limited to read-only information available through its assigned context, the blackboard, and read-only operational queries for alerts, incident history, runbooks, and provider status. Its result MUST contain factual findings and uncertainty only, and MUST NOT propose a plan or operational action.
 - **FR-006**: The planner MUST produce a proposed sequence of work from the available context and findings, and MUST NOT have access to tools or perform operational changes.
 - **FR-007**: The executor MUST be the only team role permitted to perform incident mutations. It MUST NOT perform operations outside the supported incident capabilities or bypass existing validation, authorization, or approval safeguards.
 - **FR-008**: Incident operations that require approval MUST remain subject to the existing approval workflow. A pending operation MUST NOT be represented as completed, and a denied operation MUST NOT be executed.
@@ -108,7 +108,7 @@ As an operator reviewing an answer, I want “Ver raciocínio” to show each ha
 
 - The `team` route is available both for explicit route selection and to the existing automatic route selector when a request benefits from coordinated fact-finding, planning, and incident execution.
 - The supervisor's `next` value is one of `analyst`, `planner`, `executor`, or `finish`; `brief` is required and non-empty for all decisions.
-- The analyst may consult read-only sources outside incident operations, but reports evidence and uncertainty only; it does not propose plans or operational actions.
+- The analyst may use read-only operational queries, including incident history, but reports evidence and uncertainty only; it does not propose plans or operational actions and cannot mutate incidents.
 - “Executor (incidentes, sem bypass)” means the executor is restricted to existing incident-operation capabilities and must use the current approval workflow for state-changing operations.
 - The handoff ceiling counts each role dispatch, including repeated dispatches to the same role, and applies independently to each chat request.
 - Team handoff details may appear in the existing reasoning trace, but not in application logs; existing trace redaction continues to apply.

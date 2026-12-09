@@ -31,6 +31,20 @@ test("renders supported trace events once and in response order", () => {
       fallbackModel: "reserve",
       failureCategory: "primary_exhausted",
     },
+    {
+      node: "team-supervisor",
+      type: "handoff",
+      source: "supervisor",
+      destination: "analyst",
+      brief: "Collect factual evidence.",
+    },
+    {
+      node: "team-supervisor",
+      type: "handoff",
+      source: "supervisor",
+      destination: "executor",
+      brief: "Resolve the approved incident.",
+    },
   ].map((event) => TraceEventSchema.parse(event));
 
   const html = renderToStaticMarkup(
@@ -45,12 +59,21 @@ test("renders supported trace events once and in response order", () => {
     "observation",
     "summarize",
     "fallback",
+    "handoff",
   ].map((type) => html.indexOf(`data-trace-type="${type}"`));
 
   assert.ok(positions.every((position) => position >= 0));
   assert.deepEqual(positions, [...positions].sort((a, b) => a - b));
   assert.match(html, /list_alerts/);
   assert.match(html, /messagesSummarized/);
+  assert.equal((html.match(/data-trace-type="handoff"/g) ?? []).length, 2);
+  assert.ok(
+    html.indexOf("Collect factual evidence.") <
+      html.indexOf("Resolve the approved incident."),
+  );
+  assert.match(html, /supervisor/);
+  assert.match(html, /analyst/);
+  assert.match(html, /executor/);
 });
 
 test("shows an explicit empty-trace state", () => {

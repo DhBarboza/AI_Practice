@@ -7,7 +7,7 @@ export const LogMetadataSchema = z
     type: z.string().trim().min(1),
     requestId: z.string().trim().min(1).optional(),
     node: z.string().trim().min(1).optional(),
-    route: z.enum(["react", "plan-and-execute", "reflect"]).optional(),
+    route: z.enum(["react", "plan-and-execute", "reflect", "team"]).optional(),
     tokens: z.number().int().nonnegative().nullable().optional(),
     httpStatus: z.number().int().min(100).max(599).optional(),
     durationMs: z.number().nonnegative().optional(),

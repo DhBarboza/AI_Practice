@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   ApprovalChatResponseSchema,
+  ChatRequestSchema,
   ChatSuccessResponseSchema,
   TraceEventSchema,
 } from "./schemas.js";
@@ -90,4 +91,31 @@ test("accepts unknown trace types but rejects malformed known types", () => {
     }).success,
     false,
   );
+});
+
+test("validates the team request route and strict handoff events", () => {
+  assert.equal(
+    ChatRequestSchema.safeParse({
+      userId: "operator-1",
+      message: "Investigate the incident.",
+      strategy: "team",
+    }).success,
+    true,
+  );
+
+  const handoff = {
+    node: "team-supervisor",
+    type: "handoff",
+    source: "supervisor",
+    destination: "analyst",
+    brief: "Collect factual evidence.",
+  };
+  assert.deepEqual(TraceEventSchema.parse(handoff), handoff);
+  for (const invalid of [
+    { ...handoff, destination: "supervisor" },
+    { ...handoff, brief: "" },
+    { ...handoff, blackboard: { requestContext: "private" } },
+  ]) {
+    assert.equal(TraceEventSchema.safeParse(invalid).success, false);
+  }
 });

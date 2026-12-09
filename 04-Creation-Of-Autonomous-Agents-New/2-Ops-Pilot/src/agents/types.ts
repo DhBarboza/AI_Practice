@@ -140,7 +140,7 @@ export const ReasoningInputSchema = z
 
 export const RouteDecisionSchema = z
   .object({
-    route: z.enum(["react", "plan-and-execute", "reflect"]),
+    route: z.enum(["react", "plan-and-execute", "reflect", "team"]),
     reason: z.string().trim().min(1),
   })
   .strict();
@@ -195,9 +195,19 @@ export const RouteTraceEventSchema = BaseTraceEventSchema
   .extend({
     node: z.literal("router"),
     type: z.literal("route"),
-    route: z.enum(["react", "plan-and-execute", "reflect"]),
+    route: z.enum(["react", "plan-and-execute", "reflect", "team"]),
     reason: z.string().trim().min(1),
     override: z.boolean().optional(),
+  })
+  .strict();
+
+export const TeamHandoffTraceEventSchema = BaseTraceEventSchema
+  .extend({
+    node: z.literal("team-supervisor"),
+    type: z.literal("handoff"),
+    source: z.literal("supervisor"),
+    destination: z.enum(["analyst", "planner", "executor"]),
+    brief: z.string().trim().min(1),
   })
   .strict();
 
@@ -208,6 +218,7 @@ export const TraceEventSchema = z.discriminatedUnion("type", [
   SummarizeTraceEventSchema,
   FallbackTraceEventSchema,
   RouteTraceEventSchema,
+  TeamHandoffTraceEventSchema,
 ]);
 
 export const ReasoningResultSchema = z
@@ -237,6 +248,9 @@ export type Alert = z.infer<typeof AlertSchema>;
 export type Incident = z.infer<typeof IncidentSchema>;
 export type Runbook = z.infer<typeof RunbookSchema>;
 export type TraceEvent = z.infer<typeof TraceEventSchema>;
+export type TeamHandoffTraceEvent = z.infer<
+  typeof TeamHandoffTraceEventSchema
+>;
 export type ReasoningInput = z.infer<typeof ReasoningInputSchema>;
 
 export type ReasoningMetrics = z.infer<

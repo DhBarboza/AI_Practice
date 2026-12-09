@@ -834,6 +834,7 @@ test("POST /chat records each explicit strategy as an override without classifyi
             strategy,
           }),
         });
+
         assert.equal(response.status, 200);
         const payload = (await response.json()) as {
           trace: Array<Record<string, unknown>>;
