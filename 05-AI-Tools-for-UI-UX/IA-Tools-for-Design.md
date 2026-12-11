@@ -128,3 +128,80 @@ npx @angular/cli new my-app --style css --routing true
 ### Prompt:
 
 Criar um layout base em Angular 21 com menu lateral e a rota `/pix`, contendo o componente standalone `PixTransferComponent` com um formulário de transferência (Chave Pix, Valor, Data de Agendamento e botão Confirmar) gerenciado por Signals, usando apenas HTML puro, sem classes CSS ou estilos inline: [Prompt](/02-Projeto/prompt/1-angular21-layout-pix-form.md)
+
+## CRIAÇÃO DE TOKENS, ESTILIZAÇÃO
+
+### **Design System e Design Tokens**
+
+O desenvolvimento de uma interface consistente começa pela definição de um padrão visual, conhecido como **Design System**.
+
+O Design System é um conjunto de diretrizes que estabelece a identidade visual e os padrões de experiência do usuário (UX) de um produto. Ele pode contemplar desde componentes completos, como formulários, botões e menus, até definições mais básicas, como cores, tipografia, espaçamentos e estilos.
+
+Dentro desse contexto, temos os **Design Tokens**, que representam as menores unidades do sistema de design. Eles permitem centralizar e padronizar propriedades visuais, como:
+
+- **Cores:** primária, secundária, destaque, textos e estados de erro.
+- **Tipografia:** famílias de fontes, tamanhos e pesos.
+- **Espaçamentos:** margens, preenchimentos e distâncias entre elementos.
+- **Elementos visuais:** bordas, sombras, raios e outros atributos.
+
+> **Atenção:** não confunda Design Tokens com tokens utilizados em LLMs (Large Language Models). Apesar de compartilharem o mesmo termo, são conceitos diferentes. Neste contexto, Design Tokens estão relacionados à padronização visual e à experiência do usuário.
+
+### **Definição do briefing**
+
+Para iniciar a construção do nosso Design System, vamos simular o recebimento de um briefing elaborado pelo Product Owner (PO), stakeholders ou demais responsáveis pelo produto.
+
+Esse briefing servirá como referência para identificar os requisitos visuais e transformá-los em definições concretas de design.
+
+[Briefing](/02-Projeto/briefing/branding-briefing.txt)
+
+### **Implementação com auxílio de agentes de IA**
+
+Com o briefing definido, utilizaremos agentes de IA para auxiliar na interpretação dos requisitos e na construção do Design System.
+
+A proposta é utilizar essas definições como base para estruturar os tokens de design em CSS, centralizando as propriedades visuais e facilitando sua reutilização e manutenção ao longo do desenvolvimento.
+
+Dessa forma, o CSS será utilizado para estabelecer uma identidade visual consistente, contemplando os modos claro e escuro e os padrões de cores e tipografia definidos no briefing.
+
+### Prompt
+
+#### 1
+
+##### Input:
+
+```md
+Atuando com base no arquivo @prompt/2-Design-token-generator.md , leia o conteúdo do @briefing/branding-briefing.txt e escreva o código gerado diretamente dentro do seletor :root no arquivo @src/style.css.
+```
+
+##### Output:
+
+```md
+- 02-Projeto/src/styles.css
+```
+
+#### 2
+
+##### Input:
+
+```md
+(Use o MCP angular-cli)
+
+Estilize a nossa estrutura de navegação no @app.html e o nosso formulário no @pix-transfer.html. IMPORTANTE: você está PROIBIDO de usar cores hexadecimais absolutas. Você deve OBRIGATORIAMENTE consumir as variáveis que criou no @src/styles.css usando a função var(). Além disso, separe o template do componente pix transfer em seu próprio html e a rota base da aplicação deve ser esse.
+```
+
+##### Output:
+
+```md
+- 02-Projeto/src/app/app.css
+- 02-Projeto/src/app/app.html
+- 02-Projeto/src/app/app.routes.ts
+- 02-Projeto/src/app/app.spec.ts
+- 02-Projeto/src/app/app.ts
+- 02-Projeto/src/app/pix-transfer/pix-transfer.html
+- 02-Projeto/src/app/pix-transfer/pix-transfer.ts
+- 02-Projeto/src/styles.css
+- 02-Projeto/briefing/branding-briefing.txt
+- 02-Projeto/briefing/figma-specs.txt
+- 02-Projeto/briefing/google-stitch.txt
+- 02-Projeto/prompt/2-Design-token-generator.md
+- 02-Projeto/src/app/pix-transfer/pix-transfer.css
+```

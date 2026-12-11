@@ -1,1 +1,58 @@
 /* You can add global styles to this file, and also import other style files */
+
+:root {
+  /* Cores de Marca e Ação */
+  --color-primary: #0A192F;
+  --color-accent: #64FFDA;
+  --color-error: #FF6B6B;
+
+  /* Cores de Fundo (Temas) */
+  --color-background-light: #F8F9FA;
+  --color-background-dark: #112240;
+
+  /* Cores de Texto (Temas) */
+  --color-text-light: #112240;
+  --color-text-dark: #FFF;
+
+  /* Tokens Semânticos Ativos (Padrão: Modo Claro) */
+  --color-background: var(--color-background-light);
+  --color-text: var(--color-text-light);
+
+  /* Tipografia */
+  --font-heading: 'Montserrat', sans-serif;
+  --font-body: 'Inter', sans-serif;
+
+  /* Escala de Espaçamento (Base: 4px) */
+  --spacing-unit: 4px;
+  --spacing-sm: 8px;
+  --spacing-md: 16px;
+  --spacing-lg: 24px;
+  --spacing-xl: 32px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  background-color: var(--color-background);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--font-heading);
+  margin: 0;
+}

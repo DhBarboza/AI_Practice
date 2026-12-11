@@ -3,6 +3,7 @@ import { Component, signal } from '@angular/core';
 @Component({
   selector: 'app-pix-transfer',
   templateUrl: './pix-transfer.html',
+  styleUrl: './pix-transfer.css',
 })
 export class PixTransferComponent {
   protected readonly chavePix = signal('');

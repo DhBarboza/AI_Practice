@@ -40,4 +40,15 @@ describe('App', () => {
       'Confirmar',
     );
   });
+
+  it('should load the Pix transfer form at the base route /', async () => {
+    const fixture = TestBed.createComponent(App);
+    await TestBed.inject(Router).navigateByUrl('/');
+    fixture.detectChanges();
+
+    const compiled = fixture.nativeElement as HTMLElement;
+    expect(compiled.querySelector('main h1')?.textContent).toContain(
+      'Transferência Pix',
+    );
+  });
 });
