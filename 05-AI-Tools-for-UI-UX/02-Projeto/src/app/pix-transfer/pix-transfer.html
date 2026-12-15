@@ -55,3 +55,11 @@
 
   <p class="status-message" role="status">{{ status() }}</p>
 </section>
+
+@if (exibirModalErro()) {
+  <app-error-modal
+    [title]="erroTitulo()"
+    [message]="erroMensagem()"
+    (closed)="fecharModalErro()"
+  />
+}

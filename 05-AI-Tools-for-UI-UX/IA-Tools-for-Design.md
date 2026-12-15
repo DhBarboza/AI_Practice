@@ -243,3 +243,22 @@ Atuando com base nas regras do arquivo @prompt/3-a11y-component-generator.md, cr
 ```
 
 #### Output:
+
+```md
+- 02-Projeto/src/app/error-modal
+```
+
+#### Input:
+
+```md
+(Use o MCP angular-cli)
+
+Excelente. Agora, integre o [error-modal.ts](file;file:///home/atom/projects/AI_Practice/05-AI-Tools-for-UI-UX/02-Projeto/src/app/error-modal/error-modal.ts) dentro da nossa tela principal [pix-transfer.ts](file;file:///home/atom/projects/AI_Practice/05-AI-Tools-for-UI-UX/02-Projeto/src/app/pix-transfer/pix-transfer.ts) Crie uma regra de negócio no botão de confirmar usando Signals: se o usuário tentar transferir um valor MAIOR que R$ 5000, exiba o ErrorModal com o título 'Limite Excedido' e a mensagem 'Para sua segurança, transferências Pix acima de R$ 5.000,00 precisam ser aprovadas pelo gerente.' Use a nova sintaxe de @if do Angular no template para controlar a exibição.
+```
+
+#### Output:
+
+```md
+- 02-Projeto/src/app/pix-transfer/pix-transfer.html
+- 02-Projeto/src/app/pix-transfer/pix-transfer.ts
+```
