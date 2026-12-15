@@ -1,0 +1,49 @@
+@if (isOpen()) {
+  <div
+    class="modal-backdrop"
+    role="presentation"
+    (click)="onBackdropClick($event)"
+  >
+    <div
+      #dialogElement
+      class="modal-container"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="error-modal-title"
+      aria-describedby="error-modal-message"
+      tabindex="-1"
+      (keydown)="onDialogKeydown($event)"
+    >
+      <header class="modal-header">
+        <div class="modal-title-group">
+          <span class="modal-icon" aria-hidden="true">!</span>
+          <h2 id="error-modal-title" class="modal-title">{{ title }}</h2>
+        </div>
+
+        <button
+          #closeButton
+          type="button"
+          class="modal-close-icon"
+          aria-label="Fechar modal de erro"
+          (click)="close()"
+        >
+          <span aria-hidden="true">&times;</span>
+        </button>
+      </header>
+
+      <div class="modal-body">
+        <p id="error-modal-message" class="modal-message">{{ message }}</p>
+      </div>
+
+      <footer class="modal-footer">
+        <button
+          type="button"
+          class="modal-confirm-button"
+          (click)="close()"
+        >
+          Fechar
+        </button>
+      </footer>
+    </div>
+  </div>
+}

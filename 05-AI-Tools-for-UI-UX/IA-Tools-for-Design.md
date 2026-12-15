@@ -205,3 +205,41 @@ Estilize a nossa estrutura de navegação no @app.html e o nosso formulário no 
 - 02-Projeto/prompt/2-Design-token-generator.md
 - 02-Projeto/src/app/pix-transfer/pix-transfer.css
 ```
+
+## GERAÇÃO DE COMPONENTES ACESSÍVEIS
+
+### 1. Desenvolvimento de componentes acessíveis
+
+Será desenvolvido um componente de modal de erro, aplicando boas práticas de acessibilidade para facilitar a utilização da aplicação por pessoas com necessidades específicas.
+
+Entre as implementações, destacam-se:
+
+- **Propriedades ARIA:** utilização de atributos que permitem aos leitores de tela interpretar e comunicar com maior precisão os elementos da interface.
+- **Navegação por teclado:** implementação do fechamento do modal por meio da tecla `ESC`.
+- **Experiência inclusiva:** melhoria da navegação e interação para pessoas com deficiência visual ou que dependem de recursos de acessibilidade.
+
+### 2. Engenharia de Prompts (System Prompt)
+
+Será criado um novo **System Prompt** para utilização em um agente de Inteligência Artificial baseado em AutoGPT.
+
+O objetivo é estabelecer instruções que orientem o comportamento do agente, garantindo maior consistência e previsibilidade nas respostas e execuções.
+
+Também será apresentado o conceito de **Prompt Garden**, uma biblioteca colaborativa de prompts utilizados e validados pela equipe.
+
+Essa abordagem permite:
+
+- Compartilhar prompts eficientes entre os integrantes da equipe.
+- Reutilizar instruções previamente validadas.
+- Padronizar o comportamento dos agentes de IA.
+- Aumentar a produtividade e a qualidade das entregas.
+- Promover a colaboração e o compartilhamento de conhecimento.
+
+### Prompt:
+
+#### Input:
+
+```md
+Atuando com base nas regras do arquivo @prompt/3-a11y-component-generator.md, crie um Standalone Component Angular chamado 'ErrorModal'. Ele deve receber @Input de 'title' e 'message'. O usuário pode fechá-lo clicando no botão ou na tecla ESC. Para o estilo, leia e consuma APENAS as variáveis do nosso arquivo @src/styles.css.
+```
+
+#### Output:
