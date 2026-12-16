@@ -262,3 +262,60 @@ Excelente. Agora, integre o [error-modal.ts](file;file:///home/atom/projects/AI_
 - 02-Projeto/src/app/pix-transfer/pix-transfer.html
 - 02-Projeto/src/app/pix-transfer/pix-transfer.ts
 ```
+
+## CRIANDO INTERFACES UTILIZANDO O STITCH
+
+[Google Stitch](https://stitch.google.com/)
+
+O **Google Stitch** é uma ferramenta de inteligência artificial especializada na criação e prototipação de interfaces gráficas (UI) por meio de prompts em linguagem natural.
+
+A ferramenta permite criar, modificar e testar diferentes possibilidades de interfaces, facilitando a exploração de soluções visuais e a construção de protótipos.
+
+### Principais conceitos
+
+- **Geração de interfaces por IA:** criação de interfaces a partir de descrições textuais (prompts).
+- **Prototipação rápida:** possibilidade de experimentar diferentes layouts, componentes e estilos visuais.
+- **Iteração e refinamento:** permite modificar e aprimorar interfaces conforme as necessidades do projeto.
+- **Independência tecnológica:** os conceitos aprendidos podem ser aplicados em outras ferramentas de geração de interfaces, como Lovable e similares.
+
+### Fluxo de desenvolvimento
+
+O processo de criação e integração das interfaces seguirá as seguintes etapas:
+
+1. **Criação da interface:** utilização do Google Stitch para gerar a interface gráfica por meio de prompts.
+2. **Refatoração:** utilização do Antigravity para analisar, adaptar e refatorar o código.
+3. **Integração:** incorporação da interface à aplicação desenvolvida no módulo.
+
+### Aplicação prática
+
+Desenvolveremos uma interface de **comprovante de pagamento Pix**, utilizando o Google Stitch para gerar a proposta visual e o Antigravity para realizar os ajustes necessários e integrá-la à aplicação.
+
+#### Prompt (No Google Stitch):
+
+##### Input:
+
+```md
+Crie uma tela web desktop para um 'Comprovante de Transferência Pix' de sucesso. O design deve ser moderno, clean e minimalista, pensado para monitores largos. O conteúdo deve estar em um card centralizado com sombra suave. Preciso dos seguintes elementos dentro do card: um ícone grande de 'check' de sucesso no topo, o valor R$ 150,00 em destaque, o nome do recebedor 'Douglas', a data e hora, e um botão largo no rodapé escrito 'Voltar ao Início'. Use tons de azul escuro e verde neon para os destaques.
+```
+
+##### Output:
+
+- [Modelo-1](./model-ui/1-Google-Stitich.html)
+
+---
+
+##### Input:
+
+```md
+Atuando com base no arquivo [4-Stitch-code-refactor.md](file;file:///home/atom/projects/AI_Practice/05-AI-Tools-for-UI-UX/02-Projeto/prompt/4-Stitch-code-refactor.md), refatore o conteúdo dos arquivos [1-Google-Stitich.html](file;file:///home/atom/projects/AI_Practice/05-AI-Tools-for-UI-UX/02-Projeto/model-ui/1-Google-Stitich.html). Crie o novo componente Angular completo, consumindo os tokens do @src/styles.css e importe os ícones do @material-symbols-outlined.
+```
+
+##### Output:
+
+- 02-Projeto/src/app/pix-receipt
+
+##### Input:
+
+```md
+Integre o [pix-receipt.ts](file;file:///home/atom/projects/AI_Practice/05-AI-Tools-for-UI-UX/02-Projeto/src/app/pix-receipt/pix-receipt.ts) na nossa tela principal [pix-transfer.ts](file;file:///home/atom/projects/AI_Practice/05-AI-Tools-for-UI-UX/02-Projeto/src/app/pix-transfer/pix-transfer.ts). Siga rigorosamente a documentação oficial do Angular (versão 21) para aplicar as melhores práticas. Atualize a regra no botão de confirmar: se o valor for válido e menor ou igual a 5000, o formulário de transferência deve sumir e o PixReceiptComponent deve ser renderizado, recebendo os dados via @Input. Use a sintaxe moderna de control flow (@if / @else) documentada pelo Angular no template para alternar entre as telas.
+```

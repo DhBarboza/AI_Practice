@@ -1,0 +1,56 @@
+<section class="receipt-page" aria-labelledby="receipt-title">
+  <article class="receipt-card">
+    <header class="receipt-header">
+      <div class="receipt-badge-ring" aria-hidden="true">
+        <div class="receipt-badge-circle">
+          <span class="material-symbols-outlined receipt-check-icon">check</span>
+        </div>
+      </div>
+
+      <div class="receipt-heading-group">
+        <span class="receipt-status-pill">Pix concluído</span>
+        <h1 id="receipt-title" class="receipt-title">
+          Comprovante de Transferência Pix
+        </h1>
+      </div>
+    </header>
+
+    <section class="receipt-body" aria-label="Resumo da transferência">
+      <div class="receipt-amount-box">
+        <span class="receipt-amount-label">Valor transferido</span>
+        <p class="receipt-amount-value">{{ valorFormatado() }}</p>
+      </div>
+
+      <dl class="receipt-details">
+        <div class="receipt-detail-row">
+          <dt class="receipt-detail-term">Recebedor</dt>
+          <dd class="receipt-detail-value receipt-detail-recipient">
+            {{ nome() }}
+          </dd>
+        </div>
+
+        <div class="receipt-detail-row">
+          <dt class="receipt-detail-term">Data e hora</dt>
+          <dd class="receipt-detail-value">
+            <time
+              [attr.datetime]="dataHoraIso()"
+              class="receipt-detail-time"
+            >
+              {{ dataHora() }}
+            </time>
+          </dd>
+        </div>
+      </dl>
+    </section>
+
+    <footer class="receipt-footer">
+      <button
+        type="button"
+        class="receipt-action-button"
+        (click)="onVoltarInicio()"
+      >
+        Voltar ao Início
+      </button>
+    </footer>
+  </article>
+</section>

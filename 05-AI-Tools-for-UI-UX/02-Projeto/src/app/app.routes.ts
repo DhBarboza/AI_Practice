@@ -13,4 +13,11 @@ export const routes: Routes = [
         (component) => component.PixTransferComponent,
       ),
   },
+  {
+    path: 'comprovante',
+    loadComponent: () =>
+      import('./pix-receipt/pix-receipt').then(
+        (component) => component.PixReceiptComponent,
+      ),
+  },
 ];
