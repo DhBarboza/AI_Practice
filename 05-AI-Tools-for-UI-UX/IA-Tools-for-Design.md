@@ -326,3 +326,49 @@ Integre o [pix-receipt.ts](file;file:///home/atom/projects/AI_Practice/05-AI-Too
 - 02-Projeto/src/app/pix-transfer/pix-transfer.html
 - 02-Projeto/src/app/pix-transfer/pix-transfer.spec.ts
 - 02-Projeto/angular.json
+
+## CRIANDO INTERFACES A PARTIR DO FIGMA
+
+Exploramos uma abordagem alternativa para a criação de interfaces e jornadas digitais, utilizando como referência o processo de _handoff_ entre as equipes de UX/UI e desenvolvimento.
+
+Em grandes empresas, é comum que, após a conclusão das etapas de pesquisa, prototipação e validação, a equipe de UX/UI disponibilize as especificações visuais da solução para os desenvolvedores, geralmente por meio do Figma.
+
+### Objetivo
+
+Simular um fluxo de desenvolvimento baseado em um handoff de design, utilizando uma interface criada no Figma como referência para gerar componentes que possam ser incorporados à jornada da aplicação.
+
+Utilizamos o **Antigravity** como ferramenta de apoio, embora outras ferramentas com recursos semelhantes também possam ser utilizadas.
+
+### Abordagem
+
+O processo consiste em utilizar os elementos disponibilizados pela equipe de UX/UI, como:
+
+- Layout e estrutura visual da interface;
+- Imagens e elementos gráficos;
+- Regras e especificações do Figma;
+- Tokens de design;
+- Padrões visuais e identidade da aplicação.
+
+A partir dessas referências, transformaremos o design em componentes de interface, buscando preservar a fidelidade visual ao protótipo original e garantir a consistência com o estilo e os padrões já estabelecidos na aplicação.
+
+### Resultado esperado
+
+Ao final, teremos uma interface construída a partir de uma referência visual do Figma, integrada à jornada da aplicação e alinhada ao seu sistema de design, respeitando os tokens, componentes e padrões visuais definidos.
+
+#### Imagem de referência exportado do Figma
+
+![Extrato PIX](./02-Projeto/figma-images/extrato-pix.png)
+
+Spec do figma:
+
+[SPEC](./02-Projeto/figma-images/figma-specs.txt)
+
+#### Prompt:
+
+##### Input:
+
+```md
+
+```
+
+##### Output:
