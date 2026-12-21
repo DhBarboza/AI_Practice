@@ -368,7 +368,7 @@ Spec do figma:
 ##### Input:
 
 ```md
-
+Atuando com base no arquivo [5-Figma-to-angular.md](file;file:///home/atom/projects/AI_Practice/05-AI-Tools-for-UI-UX/02-Projeto/prompt/5-Figma-to-angular.md), analise a imagem em anexo [extrato-pix.png](file;file:///home/atom/projects/AI_Practice/05-AI-Tools-for-UI-UX/02-Projeto/figma-images/extrato-pix.png) e leia as regras estruturais do [figma-specs.txt](file;file:///home/atom/projects/AI_Practice/05-AI-Tools-for-UI-UX/02-Projeto/figma-images/figma-specs.txt). Crie o novo componente Angular completo, garantindo a renderização visual idêntica ao Figma, mas consumindo EXCLUSIVAMENTE os nossos tokens do @src/styles.css.
 ```
 
 ##### Output:

@@ -20,4 +20,11 @@ export const routes: Routes = [
         (component) => component.PixReceiptComponent,
       ),
   },
+  {
+    path: 'extrato',
+    loadComponent: () =>
+      import('./pix-history/pix-history').then(
+        (component) => component.PixHistoryComponent,
+      ),
+  },
 ];

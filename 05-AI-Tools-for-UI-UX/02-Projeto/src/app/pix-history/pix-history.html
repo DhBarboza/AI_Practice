@@ -1,0 +1,92 @@
+<section class="pix-history-page" aria-labelledby="pix-history-title">
+  <div class="pix-history-shell">
+    <header class="pix-history-header">
+      <div class="pix-history-topbar">
+        <button
+          type="button"
+          class="icon-button"
+          aria-label="Voltar"
+        >
+          <span class="material-symbols-outlined" aria-hidden="true">chevron_left</span>
+        </button>
+
+        <button
+          type="button"
+          class="icon-button"
+          aria-label="Mais opções"
+        >
+          <span class="material-symbols-outlined" aria-hidden="true">more_vert</span>
+        </button>
+      </div>
+
+      <div class="pix-history-heading">
+        <h1 id="pix-history-title" class="pix-history-title">Extrato Pix</h1>
+        <p class="pix-history-subtitle">Confira suas últimas movimentações</p>
+      </div>
+    </header>
+
+    <div class="pix-history-content">
+      <h2 class="pix-history-section-label">Recentes</h2>
+
+      <ul class="pix-history-list" aria-label="Lista de transações Pix">
+        @for (transaction of transactions(); track transaction.id) {
+          <li class="transaction-item">
+            <div class="transaction-info">
+              <span
+                class="transaction-icon-badge"
+                [class.transaction-icon-badge--received]="transaction.type === 'received'"
+                [class.transaction-icon-badge--sent]="transaction.type === 'sent'"
+                aria-hidden="true"
+              >
+                <span class="material-symbols-outlined transaction-icon">
+                  {{ transaction.type === 'received' ? 'arrow_upward' : 'arrow_downward' }}
+                </span>
+              </span>
+
+              <div class="transaction-text">
+                <span class="transaction-title">{{ transaction.title }}</span>
+                <time class="transaction-date">{{ transaction.date }}</time>
+              </div>
+            </div>
+
+            <span
+              class="transaction-amount"
+              [class.transaction-amount--received]="transaction.type === 'received'"
+              [class.transaction-amount--sent]="transaction.type === 'sent'"
+            >
+              {{ formatAmount(transaction) }}
+            </span>
+          </li>
+        }
+      </ul>
+
+      <div class="pix-history-cta-wrapper">
+        <button type="button" class="pix-history-cta">
+          Gerar Novo Relatório
+        </button>
+      </div>
+    </div>
+
+    <nav class="pix-history-bottom-nav" aria-label="Navegação do aplicativo">
+      <button type="button" class="bottom-nav-item bottom-nav-item--active" aria-current="page">
+        <span class="material-symbols-outlined bottom-nav-icon bottom-nav-icon--filled" aria-hidden="true">home</span>
+        <span class="bottom-nav-label">Início</span>
+      </button>
+
+      <button type="button" class="bottom-nav-item">
+        <span class="material-symbols-outlined bottom-nav-icon" aria-hidden="true">bar_chart</span>
+        <span class="bottom-nav-label">Extrato</span>
+      </button>
+
+      <button type="button" class="bottom-nav-item">
+        <span class="material-symbols-outlined bottom-nav-icon" aria-hidden="true">credit_card</span>
+        <span class="bottom-nav-label">Cartões</span>
+      </button>
+
+      <button type="button" class="bottom-nav-item">
+        <span class="material-symbols-outlined bottom-nav-icon" aria-hidden="true">person</span>
+        <span class="bottom-nav-label">Perfil</span>
+      </button>
+    </nav>
+  </div>
+</section>
