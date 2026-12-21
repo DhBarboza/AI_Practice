@@ -363,7 +363,7 @@ Spec do figma:
 
 [SPEC](./02-Projeto/figma-images/figma-specs.txt)
 
-#### Prompt:
+#### 1 - Prompt:
 
 ##### Input:
 
@@ -372,3 +372,27 @@ Atuando com base no arquivo [5-Figma-to-angular.md](file;file:///home/atom/proje
 ```
 
 ##### Output:
+
+- 02-Projeto/src/app/pix-history/pix-history.ts
+- 02-Projeto/src/app/pix-history/pix-history.html
+- 02-Projeto/src/app/pix-history/pix-history.css
+- 02-Projeto/src/app/pix-history/pix-history.spec.ts
+- 02-Projeto/src/app/app.routes.ts
+- 02-Projeto/src/app/app.html
+
+#### 2 - Prompt:
+
+##### Input:
+
+```md
+Agora, configure a rota '/extrato' no arquivo [app.routes.ts](file;file:///home/atom/projects/AI_Practice/05-AI-Tools-for-UI-UX/02-Projeto/src/app/app.routes.ts) apontando para o recém-criado PixHistoryComponent. Depois, atualize a nossa barra de navegação lateral no [app.html](file;file:///home/atom/projects/AI_Practice/05-AI-Tools-for-UI-UX/02-Projeto/src/app/app.html), adicionando um novo link para 'Extrato' logo abaixo do link do 'Pix', usando a diretiva routerLink oficial do Angular e mantendo as classes de estilo do nosso menu.
+```
+
+##### Output:
+
+- 05-AI-Tools-for-UI-UX/02-Projeto/src/app/app.html
+- 05-AI-Tools-for-UI-UX/IA-Tools-for-Design.md
+
+### Para executar o projeto:
+
+- [Instruções](./02-Projeto/Run-instructions.md)
